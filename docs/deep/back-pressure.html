@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Back-pressure and memory in Go and Rust</h1><p class="lede">Bounded pipelines, cancellation that reaches the GPU, and what the garbage collector or ownership costs you.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/17-go-rust.html">Go and Rust for AI infrastructure</a></p>
-<h2 id="the-rule">The rule</h2>
+<div class="story"><p class="story-head">In real life</p><p>You fill a paddling pool with a fire hose while a child empties it with a cup. A bigger pool only delays the flood. The useful tool is a tap that the child can turn. Back-pressure is that tap, and it has to reach all the way to the hose.</p><p>Watch it move: <a href="../lessons/17-go-rust.html#real-life">The dish rack</a></p></div><h2 id="the-rule">The rule</h2>
 <p>Every queue in a system is bounded, whether you chose the limit or memory did. Choose it. When a stage is full, it must do one of three things: <strong>wait</strong>, <strong>drop</strong> or <strong>reject</strong>.</p>
 <table>
 <thead>

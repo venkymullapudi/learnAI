@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Queueing and capacity</h1><p class="lede">Little's law, why latency explodes near full load, and what that means for replicas and autoscaling.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/14-gpu.html">GPUs, CUDA and capacity planning</a> and <a href="../lessons/16-reliability.html">Reliability, incidents and cost</a></p>
-<h2 id="littles-law">Little's law</h2>
+<div class="story"><p class="story-head">In real life</p><p>At a half-empty supermarket, one more shopper makes no difference. At closing time on Christmas Eve, one more shopper with a full trolley delays everyone behind them. Queues do not grow steadily as you get busier. They are polite, polite, polite, and then dreadful.</p><p>Watch it move: <a href="../lessons/14-gpu.html#real-life">The fast chef and the slow trolley</a></p></div><h2 id="littles-law">Little's law</h2>
 <p>For any stable system:</p>
 <div class="codehilite"><pre><span></span><code>requests in the system  =  arrival rate × average time in the system
           L             =       λ       ×            W

@@ -11,13 +11,40 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html" aria-current=page>Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
 <main id="main"><article>
 <h1>Conversational and voice agents</h1><p class="lede">Support automation, streaming speech, turn-taking, interruptions, telephony and handing over to a person.</p>
-<p class="meta">5 min read. Core for: <a href="../roles.html#conversational">Conversational AI lead</a></p>
-<h2 id="an-autonomous-support-agent">An autonomous support agent</h2>
+<p class="meta">6 min read. Core for: <a href="../roles.html#conversational">Conversational AI lead</a></p>
+<h2 id="real-life">In real life: are you finished?</h2><p>You ring for a takeaway. "Two pizzas, please…" You look at the menu for a moment. "Two pizzas, that's ordered, goodbye!" People almost never do this, because they hear that you have not finished. Machines have to learn it.</p><figure class="anim"><picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../assets/gifs/18-dark.png"><source media="(prefers-reduced-motion: reduce)" srcset="../assets/gifs/18.png"><source media="(prefers-color-scheme: dark)" srcset="../assets/gifs/18-dark.gif"><img src="../assets/gifs/18.gif" width="640" height="400" loading="lazy" alt="Animation: Are you finished?. The steps are listed below."></picture><figcaption><button type="button" class="play" hidden>Pause</button><details><summary>Read the steps</summary><ol><li>&quot;Two pizzas, please...&quot; and then a pause</li><li>The hasty agent jumps in too early</li><li>The patient one hears that more is coming</li><li>&quot;...and a salad.&quot; Now it answers</li><li>&quot;Wait!&quot; The agent stops talking at once</li></ol></details></figcaption></figure><table>
+<thead>
+<tr>
+<th>In the story</th>
+<th>In the agent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Your pause at the menu</td>
+<td>Silence that is not the end of a turn</td>
+</tr>
+<tr>
+<td>"They haven't finished"</td>
+<td>End-of-turn detection</td>
+</tr>
+<tr>
+<td>You saying "wait!"</td>
+<td>Barge-in</td>
+</tr>
+<tr>
+<td>Them going quiet at once</td>
+<td>Cancelling the speech <em>and</em> the model's work</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Picture it at work.</strong> A caller reads out a card reference: "four four seven… hang on, my glasses… one nine". An agent that treats every pause as the end interrupts twice, loses the number and gets a customer who shouts "human!".</p>
+<p><strong>Where the comparison stops.</strong> People often answer after about a fifth of a second, because they predict the ending while you speak. Agents that wait for silence are always a little late, so they also need to be quick elsewhere.</p><h2 id="an-autonomous-support-agent">An autonomous support agent</h2>
 <div class="codehilite"><pre><span></span><code>request → identify user and intent → policy and risk check
         → retrieve policy and account facts → plan → act through tools
         → verify the outcome → explain → close, or hand over with a summary

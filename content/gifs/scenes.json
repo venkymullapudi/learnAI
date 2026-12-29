@@ -1,0 +1,239 @@
+{
+ "01": {
+  "title": "Guess the next word",
+  "steps": [
+   "The model reads the words so far",
+   "The last word looks back at all the others",
+   "Every possible next word gets a score",
+   "It picks one and adds it to the sentence",
+   "Then it does the whole thing again"
+  ]
+ },
+ "02": {
+  "title": "One waiter, three tables",
+  "steps": [
+   "One waiter, three hungry tables",
+   "Take an order, hand it to the kitchen",
+   "While that cooks, take the next orders",
+   "A dish is ready? Now deliver it",
+   "The waiting overlaps: 7 minutes instead of 15"
+  ]
+ },
+ "03": {
+  "title": "The pizza that was ordered twice",
+  "steps": [
+   "You order a pizza. Your order number is 42",
+   "The shop starts baking, then the line goes dead",
+   "Did the order go through? You cannot tell",
+   "So you ask again, with the same number",
+   "The shop checks its list: 42 is already there",
+   "One pizza arrives, not two"
+  ]
+ },
+ "04": {
+  "title": "Find Nina's parcel",
+  "steps": [
+   "Nina wants her parcel. There are 12 boxes",
+   "Without an index: open every box",
+   "With an index: look up her name first",
+   "Then go straight to box 9",
+   "12 looks against 2. Now picture 12 million boxes"
+  ]
+ },
+ "05": {
+  "title": "Two shop assistants",
+  "steps": [
+   "You ask for a rain jacket",
+   "One assistant matches the exact words",
+   "The other matches the meaning",
+   "Things on both lists move to the top"
+  ]
+ },
+ "06": {
+  "title": "The open-book exam",
+  "steps": [
+   "A customer asks a question",
+   "Search the handbook for likely pages",
+   "Read them properly and drop the weak one",
+   "Give the model the question and the pages",
+   "It answers, and says which page it used"
+  ]
+ },
+ "07": {
+  "title": "Book us a table",
+  "steps": [
+   "Goal: dinner for six on Friday",
+   "Think, act, look: first it checks the diaries",
+   "Think, act, look: 7:00 is full, 7:30 is free",
+   "Booking costs money, so it asks you first",
+   "Approved. It books, checks and stops"
+  ]
+ },
+ "08": {
+  "title": "One plug for every tool",
+  "steps": [
+   "Three apps, three tools, nine custom cables",
+   "With one shared plug, everyone connects once",
+   "The app asks: what can you do?",
+   "It calls a tool with clear inputs",
+   "The answer comes back in the agreed shape"
+  ]
+ },
+ "09": {
+  "title": "The taste test",
+  "steps": [
+   "New recipe. Same ten taste tests as last time",
+   "Judge every cake the same way",
+   "9 out of 10! The old recipe only got 8",
+   "But the one that failed is the nut-free cake",
+   "A must-pass test failed, so it does not ship"
+  ]
+ },
+ "10": {
+  "title": "Where is my answer?",
+  "steps": [
+   "Your answer took 4.2 seconds. Why?",
+   "A trace times every step",
+   "One step ate most of the time",
+   "Fix that one first, and the wait almost halves"
+  ]
+ },
+ "11": {
+  "title": "The sneaky letter",
+  "steps": [
+   "Your helper reads the post for you",
+   "One letter hides an order inside it",
+   "The helper is fooled and fetches the key",
+   "But the door has its own rule: keys stay in",
+   "Fooled helper, safe house"
+  ]
+ },
+ "12": {
+  "title": "Teach, look up or train?",
+  "steps": [
+   "A new cook makes three kinds of mistake",
+   "Misread the order? Write a clearer note",
+   "Does not know today's menu? Let them look it up",
+   "Never quite your style? Now consider training",
+   "Start on the left: cheap to try, easy to undo"
+  ]
+ },
+ "13": {
+  "title": "The barber with three chairs",
+  "steps": [
+   "Six customers, three chairs",
+   "Old way: nobody sits until everyone is done",
+   "New way: a free chair is filled at once",
+   "Same barbers, same haircuts, done sooner"
+  ]
+ },
+ "14": {
+  "title": "The fast chef and the slow trolley",
+  "steps": [
+   "The chef is fast. The trolley is slow",
+   "One order per trip: the chef mostly waits",
+   "Now eight orders share every trip",
+   "Same trolley, same trips, eight times the food"
+  ]
+ },
+ "15": {
+  "title": "Try the soup on one table",
+  "steps": [
+   "Twenty diners are happy with soup A",
+   "Give soup B to one diner first",
+   "All good, so give it to five",
+   "Two of the five pull a face",
+   "Stop. Everyone goes back to soup A",
+   "Two bad bowls, not twenty"
+  ]
+ },
+ "16": {
+  "title": "Take the detour",
+  "steps": [
+   "Everyone uses the main bridge",
+   "The bridge fails and cars pile up",
+   "After a few failures, stop sending cars there",
+   "Traffic takes the detour: slower, but moving",
+   "Now and then, one test car tries the bridge",
+   "It got through, so the bridge reopens"
+  ]
+ },
+ "17": {
+  "title": "The dish rack",
+  "steps": [
+   "One washes, one dries, the rack holds four",
+   "The washer is faster, so the rack fills up",
+   "Rack full: the washer has to wait",
+   "A space opens, and the next plate goes in",
+   "No limit? Then the pile grows until it falls"
+  ]
+ },
+ "18": {
+  "title": "Are you finished?",
+  "steps": [
+   "\"Two pizzas, please...\" and then a pause",
+   "The hasty agent jumps in too early",
+   "The patient one hears that more is coming",
+   "\"...and a salad.\" Now it answers",
+   "\"Wait!\" The agent stops talking at once"
+  ]
+ },
+ "19": {
+  "title": "The boarding gate",
+  "steps": [
+   "Every system gets a pass: what it is allowed to do",
+   "The gate checks the pass at every trip",
+   "This one swapped its bag after the check",
+   "Not what was approved? Back to the desk",
+   "A new check, a new pass, and off it goes"
+  ]
+ },
+ "20": {
+  "title": "The Wi-Fi is down again",
+  "steps": [
+   "The Wi-Fi drops. The helper notices",
+   "It has seen this before: restart the router",
+   "Check: is it back? Not this time",
+   "One more try. The limit is two",
+   "Still down, so it calls a person with its notes"
+  ]
+ },
+ "21": {
+  "title": "Where shall we eat?",
+  "steps": [
+   "Four friends, three loud opinions",
+   "First agree what matters",
+   "Then score each place against it",
+   "Pick one, and write down why",
+   "Everyone knows the plan, and when to rethink it"
+  ]
+ },
+ "kv": {
+  "title": "Keep your notes",
+  "steps": [
+   "Every new word needs notes on all the words before",
+   "No cache: write all the notes again each time",
+   "With a cache: add one note, keep the rest",
+   "The price: the notebook gets bigger"
+  ]
+ },
+ "graph": {
+  "title": "Ask a neighbour",
+  "steps": [
+   "You want the house nearest the star",
+   "Ask who lives closer, and walk there",
+   "Ask again at each stop",
+   "Nobody nearby is closer? You have arrived",
+   "5 stops, not 10. In a big town the gap is huge"
+  ]
+ },
+ "spec": {
+  "title": "The keen assistant",
+  "steps": [
+   "A keen assistant drafts four words ahead",
+   "The expert checks all four in one read",
+   "Three are right. The fourth gets fixed",
+   "Four words from one expert step, not four steps"
+  ]
+ }
+}

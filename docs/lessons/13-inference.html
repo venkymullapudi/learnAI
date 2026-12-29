@@ -11,13 +11,40 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html" aria-current=page>Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
 <main id="main"><article>
 <h1>Inference engineering</h1><p class="lede">Serving engines, continuous batching, KV cache, quantisation, speculative decoding, parallelism and MoE.</p>
-<p class="meta">5 min read. Core for: <a href="../roles.html#serving">Model-serving platform engineer</a>, <a href="../roles.html#inference">Inference engineering lead</a></p>
-<h2 id="what-a-serving-engine-does">What a serving engine does</h2>
+<p class="meta">6 min read. Core for: <a href="../roles.html#serving">Model-serving platform engineer</a>, <a href="../roles.html#inference">Inference engineering lead</a></p>
+<h2 id="real-life">In real life: the barber with three chairs</h2><p>Three chairs, six customers. In the silly barber shop, nobody new sits down until all three haircuts are finished. The man who wanted a quick trim is gone, and his chair stays empty beside someone having the full royal wedding. In the sensible shop, a free chair is filled at once.</p><figure class="anim"><picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../assets/gifs/13-dark.png"><source media="(prefers-reduced-motion: reduce)" srcset="../assets/gifs/13.png"><source media="(prefers-color-scheme: dark)" srcset="../assets/gifs/13-dark.gif"><img src="../assets/gifs/13.gif" width="640" height="400" loading="lazy" alt="Animation: The barber with three chairs. The steps are listed below."></picture><figcaption><button type="button" class="play" hidden>Pause</button><details><summary>Read the steps</summary><ol><li>Six customers, three chairs</li><li>Old way: nobody sits until everyone is done</li><li>New way: a free chair is filled at once</li><li>Same barbers, same haircuts, done sooner</li></ol></details></figcaption></figure><table>
+<thead>
+<tr>
+<th>In the story</th>
+<th>In the engine</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A chair</td>
+<td>A slot in the running batch</td>
+</tr>
+<tr>
+<td>A quick trim or a royal wedding</td>
+<td>A short or long answer</td>
+</tr>
+<tr>
+<td>Waiting for the whole row</td>
+<td>Static batching</td>
+</tr>
+<tr>
+<td>Filling a chair at once</td>
+<td>Continuous batching</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Picture it at work.</strong> One user asks "what's the capital of Peru?" while another asks for a 2,000-word essay. With static batching the Peru slot does nothing until the essay ends. With continuous batching another user takes it on the next step.</p>
+<p><strong>Where the comparison stops.</strong> In a barber shop, chairs are the limit. On a GPU, it is often memory: a long conversation takes up a bigger and bigger chair.</p><h2 id="what-a-serving-engine-does">What a serving engine does</h2>
 <p>An engine accepts requests, schedules them onto GPUs, manages <a class="term" href="../deep/attention-and-kv-cache.html">KV-cache</a> memory, runs optimised kernels and streams tokens.</p>
 <table>
 <thead>

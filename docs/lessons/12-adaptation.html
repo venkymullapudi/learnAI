@@ -11,13 +11,40 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html" aria-current=page>Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
 <main id="main"><article>
 <h1>Prompting, fine-tuning and distillation</h1><p class="lede">Choosing between prompts, retrieval, LoRA and distillation, and proving that the change was worth it.</p>
-<p class="meta">5 min read. Core for: <a href="../roles.html#conversational">Conversational AI lead</a></p>
-<h2 id="choose-the-smallest-intervention">Choose the smallest intervention</h2>
+<p class="meta">6 min read. Core for: <a href="../roles.html#conversational">Conversational AI lead</a></p>
+<h2 id="real-life">In real life: teach, look up or train?</h2><p>Your new cook makes three kinds of mistake. They misread the order, so you write a clearer note. They do not know today's menu, so you hang it on the wall. They cook well but never in your house style, so you send them on a course. Sending them on the course because they could not see the menu would be an expensive way to learn about soup.</p><figure class="anim"><picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../assets/gifs/12-dark.png"><source media="(prefers-reduced-motion: reduce)" srcset="../assets/gifs/12.png"><source media="(prefers-color-scheme: dark)" srcset="../assets/gifs/12-dark.gif"><img src="../assets/gifs/12.gif" width="640" height="400" loading="lazy" alt="Animation: Teach, look up or train?. The steps are listed below."></picture><figcaption><button type="button" class="play" hidden>Pause</button><details><summary>Read the steps</summary><ol><li>A new cook makes three kinds of mistake</li><li>Misread the order? Write a clearer note</li><li>Does not know today&#x27;s menu? Let them look it up</li><li>Never quite your style? Now consider training</li><li>Start on the left: cheap to try, easy to undo</li></ol></details></figcaption></figure><table>
+<thead>
+<tr>
+<th>In the story</th>
+<th>In the system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A clearer note</td>
+<td>A better prompt, with examples</td>
+</tr>
+<tr>
+<td>The menu on the wall</td>
+<td>Retrieval</td>
+</tr>
+<tr>
+<td>The evening course</td>
+<td>Fine-tuning, often with LoRA</td>
+</tr>
+<tr>
+<td>A head chef training a quicker junior</td>
+<td>Distillation</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Picture it at work.</strong> A team wants to fine-tune a model on its price list. Prices change every Tuesday. By Wednesday the trained model is confidently out of date. Looking prices up fixes it that afternoon.</p>
+<p><strong>Where the comparison stops.</strong> A cook who takes a course keeps their other skills. A fine-tuned model can get worse at things you did not train, so test those too.</p><h2 id="choose-the-smallest-intervention">Choose the smallest intervention</h2>
 <table>
 <thead>
 <tr>

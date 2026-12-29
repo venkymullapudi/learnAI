@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Durable execution and replay</h1><p class="lede">How a workflow survives a crash, why its code must be deterministic, and where duplicates can still occur.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/03-distributed-systems.html">Distributed systems and durable workflows</a> and <a href="../lessons/07-agents.html">Agents and orchestration</a></p>
-<h2 id="the-idea">The idea</h2>
+<div class="story"><p class="story-head">In real life</p><p>You are building a flat-pack wardrobe when the doorbell rings. If you tick off each step in the leaflet, you come back and carry on at step 14. If you do not, you start again and glue a second back panel to the first. Durable execution is the ticked leaflet, and it is written before you answer the door.</p><p>Watch it move: <a href="../lessons/03-distributed-systems.html#real-life">The pizza that was ordered twice</a></p></div><h2 id="the-idea">The idea</h2>
 <p>Ordinary programs keep progress in memory. A durable workflow writes the result of each step to a history. After a crash, another worker runs the same code from the top. Completed steps return their recorded results instead of running again, until the code reaches the first step that has no record.</p>
 <div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/durable_replay.py">labs/durable_replay.py</a></p>
 <details><summary>Show the code</summary>

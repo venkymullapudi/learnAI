@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Agent state and context engineering</h1><p class="lede">What fills an agent's context, how errors compound over steps, and how to keep long tasks on course.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/07-agents.html">Agents and orchestration</a></p>
-<h2 id="why-long-tasks-fail">Why long tasks fail</h2>
+<div class="story"><p class="story-head">In real life</p><p>Send someone shopping with 20 errands and no list. By errand 12 they have forgotten the milk, bought two hammers and are somehow in a garden centre. A short written list, crossed off as they go, beats a brilliant memory. Long-running agents need the same list.</p><p>Watch it move: <a href="../lessons/07-agents.html#real-life">Book us a table</a></p></div><h2 id="why-long-tasks-fail">Why long tasks fail</h2>
 <p>If each step succeeds 95% of the time and nothing is corrected, a 20-step task succeeds <code>0.95²⁰ = 36%</code> of the time. At 99% per step it is 82%.</p>
 <p>So there are three ways to improve: make steps more reliable, use fewer of them, or <em>detect and repair</em> errors. The third is what makes agents practical. A test run, a schema check or reading back the changed record turns a silent error into one the model can fix.</p>
 <h2 id="what-fills-the-context">What fills the context</h2>

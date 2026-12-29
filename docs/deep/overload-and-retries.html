@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Overload, retries and cascading failure</h1><p class="lede">How a brief slowdown becomes an outage that does not end, and the controls that prevent it.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/16-reliability.html">Reliability, incidents and cost</a> and <a href="../lessons/03-distributed-systems.html">Distributed systems and durable workflows</a></p>
-<h2 id="an-outage-in-five-steps">An outage in five steps</h2>
+<div class="story"><p class="story-head">In real life</p><p>A shop is busy, so the phone rings out. Fifty people hang up and ring again at once. Now the staff only answer phones, nobody packs orders, and more people ring to ask where their order is. The original rush ended an hour ago. The panic keeps itself going.</p><p>Watch it move: <a href="../lessons/16-reliability.html#real-life">Take the detour</a></p></div><h2 id="an-outage-in-five-steps">An outage in five steps</h2>
 <ol>
 <li>A provider slows down for 60 seconds.</li>
 <li>Clients time out after 10 seconds and retry, up to three times.</li>

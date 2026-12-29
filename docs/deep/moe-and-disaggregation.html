@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Distributed inference for large models</h1><p class="lede">How parallel layouts communicate, what MoE changes, and the arithmetic behind separating prefill from decode.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/13-inference.html">Inference engineering</a> and <a href="../lessons/14-gpu.html">GPUs, CUDA and capacity planning</a></p>
-<h2 id="what-each-layout-sends">What each layout sends</h2>
+<div class="story"><p class="story-head">In real life</p><p>A hospital has a hundred specialists, and you see the two you need. You are treated quickly, but the hospital still needs a hundred offices. That is a mixture of experts. Separating prefill from decode is like giving reception and the wards their own staff, so a coach party at the front desk does not leave the patients unattended.</p><p>Watch it move: <a href="../lessons/13-inference.html#real-life">The barber with three chairs</a></p></div><h2 id="what-each-layout-sends">What each layout sends</h2>
 <table>
 <thead>
 <tr>

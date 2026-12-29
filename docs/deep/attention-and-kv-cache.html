@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Attention and the KV cache</h1><p class="lede">Attention worked out by hand, why keys and values can be reused, and what the cache costs.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/01-llm-foundations.html">How LLMs work</a></p>
-<h2 id="attention-by-hand">Attention by hand</h2>
+<div class="story"><p class="story-head">In real life</p><p>You are taking minutes in a long meeting. Before writing each new line you could go back and rewrite your notes on everything said so far. Or you could keep your notes and add one line. The KV cache is keeping your notes. The catch is that a long meeting fills the notebook, and the model has a separate notebook for every conversation.</p></div><figure class="anim"><picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../assets/gifs/kv-dark.png"><source media="(prefers-reduced-motion: reduce)" srcset="../assets/gifs/kv.png"><source media="(prefers-color-scheme: dark)" srcset="../assets/gifs/kv-dark.gif"><img src="../assets/gifs/kv.gif" width="640" height="400" loading="lazy" alt="Animation: Keep your notes. The steps are listed below."></picture><figcaption><button type="button" class="play" hidden>Pause</button><details><summary>Read the steps</summary><ol><li>Every new word needs notes on all the words before</li><li>No cache: write all the notes again each time</li><li>With a cache: add one note, keep the rest</li><li>The price: the notebook gets bigger</li></ol></details></figcaption></figure><h2 id="attention-by-hand">Attention by hand</h2>
 <p>Take one query, three earlier tokens and a dimension of 2:</p>
 <div class="codehilite"><pre><span></span><code>q  = [1, 0]
 k1 = [1, 0]   k2 = [0, 1]   k3 = [1, 1]

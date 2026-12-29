@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Percentiles, histograms and tail latency</h1><p class="lede">How percentiles are estimated, why they cannot be averaged, and how small delays multiply across steps.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/10-observability.html">Observability for AI systems</a></p>
-<h2 id="from-buckets-to-a-percentile">From buckets to a percentile</h2>
+<div class="story"><p class="story-head">In real life</p><p>You invite eight friends to dinner and start when everyone is there. Each friend is on time nine times out of ten. All eight are on time only 43% of evenings. An agent that makes eight calls has the same problem: the slowest friend decides when you eat.</p><p>Watch it move: <a href="../lessons/10-observability.html#real-life">Where is my answer?</a></p></div><h2 id="from-buckets-to-a-percentile">From buckets to a percentile</h2>
 <p>Prometheus histograms do not store every value. They count how many fell at or below each limit:</p>
 <div class="codehilite"><pre><span></span><code>at most 0.5 s     800
 at most 1.0 s     940

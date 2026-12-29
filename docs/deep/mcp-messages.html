@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>MCP on the wire</h1><p class="lede">The messages of the stateless protocol: discovery, a tool call, a request for more input, and safe retries.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/08-mcp.html">Model Context Protocol</a></p>
-<p>This page follows the <a href="https://modelcontextprotocol.io/specification/2026-07-28">2026-07-28 specification</a>. SDKs normally build these messages. Knowing them helps when you read logs or debug a <a class="term" href="../lessons/16-reliability.html">gateway</a>.</p>
+<div class="story"><p class="story-head">In real life</p><p>At a stateful counter, the clerk remembers you: "the usual?" It is lovely until that clerk goes on holiday. At a stateless counter you hand over a complete form each time, so any clerk at any window can help. That is why the stateless protocol sends what is needed with every request.</p><p>Watch it move: <a href="../lessons/08-mcp.html#real-life">One plug for every tool</a></p></div><p>This page follows the <a href="https://modelcontextprotocol.io/specification/2026-07-28">2026-07-28 specification</a>. SDKs normally build these messages. Knowing them helps when you read logs or debug a <a class="term" href="../lessons/16-reliability.html">gateway</a>.</p>
 <h2 id="a-tool-call-over-http">A tool call over HTTP</h2>
 <div class="codehilite"><pre><span></span><code>POST /mcp
 Mcp-Method: tools/call

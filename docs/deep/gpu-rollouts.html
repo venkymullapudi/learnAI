@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Rolling out models on Kubernetes</h1><p class="lede">A GPU rollout from pod request to safe rollback, with the timing, probes and failure modes explained.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/15-kubernetes.html">Kubernetes, GPUs and delivery</a></p>
-<h2 id="what-happens-when-you-deploy">What happens when you deploy</h2>
+<div class="story"><p class="story-head">In real life</p><p>A theatre replaces its lead actor. You do not send the old one home while the new one is still finding the building. The new actor arrives, dresses, warms up and says "ready", and only then does the first leave the stage. A large model takes minutes to dress, and both need a dressing room at the same time.</p><p>Watch it move: <a href="../lessons/15-kubernetes.html#real-life">Try the soup on one table</a></p></div><h2 id="what-happens-when-you-deploy">What happens when you deploy</h2>
 <div class="codehilite"><pre><span></span><code>new pod created
   → scheduler looks for a node with a free GPU        may wait for a node
   → image pulled                                      often 10 GB or more

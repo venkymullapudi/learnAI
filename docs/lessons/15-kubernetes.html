@@ -11,13 +11,40 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html" aria-current=page>Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
 <main id="main"><article>
 <h1>Kubernetes, GPUs and delivery</h1><p class="lede">GPU Operator, scheduling, Helm, Terraform, CI/CD, model releases, canaries and rollback.</p>
-<p class="meta">5 min read. Core for: <a href="../roles.html#serving">Model-serving platform engineer</a>, <a href="../roles.html#inference">Inference engineering lead</a></p>
-<h2 id="how-a-pod-gets-a-gpu">How a pod gets a GPU</h2>
+<p class="meta">6 min read. Core for: <a href="../roles.html#serving">Model-serving platform engineer</a>, <a href="../roles.html#inference">Inference engineering lead</a></p>
+<h2 id="real-life">In real life: try the soup on one table</h2><p>You have a wonderful new soup. Do you serve it to all twenty diners at once? Not if you like your job. Give one person a bowl and watch their face. Then five. When two of the five wince, you quietly return to the old soup. Two people had a bad evening, not twenty.</p><figure class="anim"><picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../assets/gifs/15-dark.png"><source media="(prefers-reduced-motion: reduce)" srcset="../assets/gifs/15.png"><source media="(prefers-color-scheme: dark)" srcset="../assets/gifs/15-dark.gif"><img src="../assets/gifs/15.gif" width="640" height="400" loading="lazy" alt="Animation: Try the soup on one table. The steps are listed below."></picture><figcaption><button type="button" class="play" hidden>Pause</button><details><summary>Read the steps</summary><ol><li>Twenty diners are happy with soup A</li><li>Give soup B to one diner first</li><li>All good, so give it to five</li><li>Two of the five pull a face</li><li>Stop. Everyone goes back to soup A</li><li>Two bad bowls, not twenty</li></ol></details></figcaption></figure><table>
+<thead>
+<tr>
+<th>In the story</th>
+<th>In the rollout</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One bowl first</td>
+<td>A canary release at 5%</td>
+</tr>
+<tr>
+<td>Watching faces</td>
+<td>Error rate, latency and quality checks</td>
+</tr>
+<tr>
+<td>Going back to soup A</td>
+<td>A rollback</td>
+</tr>
+<tr>
+<td>Keeping a pot of soup A warm</td>
+<td>The old version still running and ready</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Picture it at work.</strong> A new model passes every offline test. At 5% of traffic, people start rephrasing their questions twice as often. No error, no crash, just worse answers. The rollout stops there and most users never notice.</p>
+<p><strong>Where the comparison stops.</strong> One face told you little: the first diner smiled. Small samples miss rare problems, so wait for enough traffic before each step up.</p><h2 id="how-a-pod-gets-a-gpu">How a pod gets a GPU</h2>
 <ol>
 <li>The <strong>NVIDIA GPU Operator</strong> installs and manages the driver, container toolkit, device plugin, feature discovery and <a class="term" href="../lessons/14-gpu.html">DCGM</a> exporter.</li>
 <li>The <strong>device plugin</strong> tells the kubelet about GPUs, which appear as <code>nvidia.com/gpu</code>.</li>

@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Transaction isolation and index design</h1><p class="lede">Race conditions that survive a transaction, how each isolation level treats them, and how a B-tree answers a query.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/04-data-stores.html">SQL, NoSQL and data modelling</a></p>
-<h2 id="a-transaction-is-not-enough">A transaction is not enough</h2>
+<div class="story"><p class="story-head">In real life</p><p>Two people see the last concert ticket on their screens. Both see "1 left", both click, and both are delighted. One of them will not be. Each did everything right on their own. The bug lives in the gap between looking and buying, and isolation levels decide how big that gap is.</p><p>Watch it move: <a href="../lessons/04-data-stores.html#real-life">Find Nina's parcel</a></p></div><h2 id="a-transaction-is-not-enough">A transaction is not enough</h2>
 <p>Two requests each spend 80 from a balance of 100:</p>
 <div class="codehilite"><pre><span></span><code>T1: SELECT balance → 100
 T2: SELECT balance → 100

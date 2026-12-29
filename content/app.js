@@ -92,3 +92,20 @@ if (calc) {
   });
   update();
 }
+
+// Pause and play animations. The still and the animation share a name, so only the extension changes.
+$$(".anim").forEach((fig) => {
+  const button = fig.querySelector(".play");
+  let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const paint = () => { button.textContent = playing ? "Pause" : "Play"; };
+  button.addEventListener("click", () => {
+    playing = !playing;
+    const [from, to] = playing ? [/\.png$/, ".gif"] : [/\.gif$/, ".png"];
+    fig.querySelectorAll("source").forEach((s) => { s.srcset = s.srcset.replace(from, to); });
+    const img = fig.querySelector("img");
+    img.src = img.getAttribute("src").replace(from, to);
+    paint();
+  });
+  button.hidden = false;
+  paint();
+});

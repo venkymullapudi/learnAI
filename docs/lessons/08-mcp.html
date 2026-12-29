@@ -11,13 +11,40 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html" aria-current=page>Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
 <main id="main"><article>
 <h1>Model Context Protocol</h1><p class="lede">Exposing tools and data to agents through MCP, with schemas, permissions and error contracts.</p>
-<p class="meta">5 min read. Core for: <a href="../roles.html#platform">AI platform engineer</a>, <a href="../roles.html#applied">Applied AI engineer</a></p>
-<h2 id="what-mcp-solves">What MCP solves</h2>
+<p class="meta">6 min read. Core for: <a href="../roles.html#platform">AI platform engineer</a>, <a href="../roles.html#applied">Applied AI engineer</a></p>
+<h2 id="real-life">In real life: one plug for every tool</h2><p>Remember the drawer of old phone chargers, one for every handset you ever owned? Three apps and three tools with custom connections need nine cables. Agree on one plug and they need six connections, and a new tool works with every app on the day it arrives.</p><figure class="anim"><picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../assets/gifs/08-dark.png"><source media="(prefers-reduced-motion: reduce)" srcset="../assets/gifs/08.png"><source media="(prefers-color-scheme: dark)" srcset="../assets/gifs/08-dark.gif"><img src="../assets/gifs/08.gif" width="640" height="400" loading="lazy" alt="Animation: One plug for every tool. The steps are listed below."></picture><figcaption><button type="button" class="play" hidden>Pause</button><details><summary>Read the steps</summary><ol><li>Three apps, three tools, nine custom cables</li><li>With one shared plug, everyone connects once</li><li>The app asks: what can you do?</li><li>It calls a tool with clear inputs</li><li>The answer comes back in the agreed shape</li></ol></details></figcaption></figure><table>
+<thead>
+<tr>
+<th>In the story</th>
+<th>In the protocol</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The agreed plug</td>
+<td>MCP</td>
+</tr>
+<tr>
+<td>The device you plug in</td>
+<td>An MCP server</td>
+</tr>
+<tr>
+<td>"What can you do?"</td>
+<td><code>tools/list</code></td>
+</tr>
+<tr>
+<td>"Find order A17"</td>
+<td><code>tools/call</code> with arguments that match a schema</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Picture it at work.</strong> A company connects its order system once, as an MCP server. The support chat uses it on Monday. A month later the finance team's assistant uses the same server, with no new connector to write.</p>
+<p><strong>Where the comparison stops.</strong> Plugs do not lie. A tool's description is text that the model reads, so an untrusted server can put misleading instructions in it. Fitting the socket does not make a gadget safe.</p><h2 id="what-mcp-solves">What MCP solves</h2>
 <p>Without a standard, every application needs its own connector to every system. The Model Context Protocol defines one interface based on JSON-RPC, so a tool written once works in any compatible client.</p>
 <ul>
 <li>A <strong>host</strong> is the AI application. It runs one <strong>client</strong> per connection to a <strong>server</strong>.</li>

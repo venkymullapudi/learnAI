@@ -11,13 +11,40 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html" aria-current=page>Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
 <main id="main"><article>
 <h1>Elasticsearch and vector search</h1><p class="lede">Mappings, analyzers, shards, lifecycle, query tuning, and hybrid lexical and vector search.</p>
-<p class="meta">5 min read. Core for: <a href="../roles.html#platform">AI platform engineer</a></p>
-<h2 id="mappings-and-analyzers">Mappings and analyzers</h2>
+<p class="meta">6 min read. Core for: <a href="../roles.html#platform">AI platform engineer</a></p>
+<h2 id="real-life">In real life: two shop assistants</h2><p>You ask for a "rain jacket". The first assistant matches words. They proudly bring a jacket potato, a rain jacket and a rain gauge. The second matches meaning and brings a raincoat, a rain jacket and an umbrella. Each is a little wrong. The item on <em>both</em> lists is exactly what you wanted.</p><figure class="anim"><picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../assets/gifs/05-dark.png"><source media="(prefers-reduced-motion: reduce)" srcset="../assets/gifs/05.png"><source media="(prefers-color-scheme: dark)" srcset="../assets/gifs/05-dark.gif"><img src="../assets/gifs/05.gif" width="640" height="400" loading="lazy" alt="Animation: Two shop assistants. The steps are listed below."></picture><figcaption><button type="button" class="play" hidden>Pause</button><details><summary>Read the steps</summary><ol><li>You ask for a rain jacket</li><li>One assistant matches the exact words</li><li>The other matches the meaning</li><li>Things on both lists move to the top</li></ol></details></figcaption></figure><table>
+<thead>
+<tr>
+<th>In the story</th>
+<th>In the search engine</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The word matcher</td>
+<td>Lexical search (BM25)</td>
+</tr>
+<tr>
+<td>The meaning matcher</td>
+<td>Vector search</td>
+</tr>
+<tr>
+<td>Trusting what both suggest</td>
+<td>Rank fusion, such as RRF</td>
+</tr>
+<tr>
+<td>"Jacket potatoes are in another aisle"</td>
+<td>A filter on category</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Picture it at work.</strong> Someone searches a parts catalogue for "XJ-4471". Vector search offers parts that <em>feel</em> similar. Word search finds the exact code. Next they type "thing that stops the tap dripping", and the roles reverse. Real users type both, so run both.</p>
+<p><strong>Where the comparison stops.</strong> A decent word matcher would rank the rain jacket first, because it matches two words and not one. The potato won here for comic effect, but with only partial matches to choose from, it really happens.</p><h2 id="mappings-and-analyzers">Mappings and analyzers</h2>
 <p>An inverted index maps each term to the documents that contain it. The <strong>analyzer</strong> decides what a term is: a tokenizer splits the text, and filters lowercase, stem or add synonyms. A search misses when index-time and query-time analysis disagree.</p>
 <ul>
 <li><code>text</code> is analysed, for full-text search.</li>

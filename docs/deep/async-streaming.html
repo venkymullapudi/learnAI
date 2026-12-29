@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Async execution, streaming and cancellation</h1><p class="lede">What the event loop does, how a token stream flows through a service, and why cancellation is the hard part.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/02-python-services.html">Python services, APIs and SDKs</a></p>
-<h2 id="what-the-event-loop-does">What the event loop does</h2>
+<div class="story"><p class="story-head">In real life</p><p>A sushi chef hands you each piece as it is ready, so you start eating at once. That is streaming. Now you leave without telling anyone, and the chef keeps making sushi for an empty stool. That is a missed cancellation, and on a GPU it is very expensive sushi.</p><p>Watch it move: <a href="../lessons/02-python-services.html#real-life">One waiter, three tables</a></p></div><h2 id="what-the-event-loop-does">What the event loop does</h2>
 <p>An event loop runs one task until it reaches an <code>await</code> that is not ready. It then runs another. Tasks are not interrupted, so any code without an <code>await</code> holds the loop.</p>
 <div class="codehilite"><pre><span></span><code>time →
 task A  run ─ await socket ·············· run

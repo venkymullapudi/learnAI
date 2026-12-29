@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Inside LoRA and preference tuning</h1><p class="lede">Why a low-rank update is enough, how to size and train one, and what DPO optimises.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/12-adaptation.html">Prompting, fine-tuning and distillation</a></p>
-<h2 id="the-low-rank-idea">The low-rank idea</h2>
+<div class="story"><p class="story-head">In real life</p><p>A tailor does not weave a new suit because your sleeves are long. They add a few careful stitches and leave the rest alone. LoRA is the stitches: a small adjustment to a large frozen model. You can also unpick it, or keep several sets of stitches for the same suit.</p><p>Watch it move: <a href="../lessons/12-adaptation.html#real-life">Teach, look up or train?</a></p></div><h2 id="the-low-rank-idea">The low-rank idea</h2>
 <p><a class="term" href="../lessons/12-adaptation.html">Fine-tuning</a> changes a weight matrix W by some amount ΔW. LoRA assumes that a useful change can be written as the product of two thin matrices:</p>
 <div class="codehilite"><pre><span></span><code>ΔW  =  (α / r) ·  B  ·  A
 4096×4096        4096×16  16×4096

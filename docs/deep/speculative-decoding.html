@@ -11,12 +11,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../animations.html">Animations</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
 <h1>Scheduling and speculative decoding</h1><p class="lede">How an engine fills each step, what preemption costs, and why a draft model cannot change the output.</p>
 <p class="meta">3 min read. Read first: <a href="../lessons/13-inference.html">Inference engineering</a></p>
-<h2 id="one-engine-step">One engine step</h2>
+<div class="story"><p class="story-head">In real life</p><p>A keen assistant drafts your email while you are still thinking. You read the draft in one glance, keep the first three words and correct the fourth. That is quicker than writing each word yourself, as long as the assistant guesses well. If every guess is wrong, you have paid an assistant to slow you down.</p></div><figure class="anim"><picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../assets/gifs/spec-dark.png"><source media="(prefers-reduced-motion: reduce)" srcset="../assets/gifs/spec.png"><source media="(prefers-color-scheme: dark)" srcset="../assets/gifs/spec-dark.gif"><img src="../assets/gifs/spec.gif" width="640" height="400" loading="lazy" alt="Animation: The keen assistant. The steps are listed below."></picture><figcaption><button type="button" class="play" hidden>Pause</button><details><summary>Read the steps</summary><ol><li>A keen assistant drafts four words ahead</li><li>The expert checks all four in one read</li><li>Three are right. The fourth gets fixed</li><li>Four words from one expert step, not four steps</li></ol></details></figcaption></figure><h2 id="one-engine-step">One engine step</h2>
 <p>A continuous-batching engine repeats a short cycle:</p>
 <div class="codehilite"><pre><span></span><code>1. give one token of work to every running request (decode)
 2. spend the remaining token budget on waiting prompts (chunked prefill)
