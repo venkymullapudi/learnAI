@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPUs, CUDA and capacity planning · learnAI</title>
+<meta name="description" content="Memory, bandwidth, profiling and interconnects, and turning a traffic forecast into a GPU count.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html" aria-current=page>GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>GPUs, CUDA and capacity planning</h1><p class="lede">Memory, bandwidth, profiling and interconnects, and turning a traffic forecast into a GPU count.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#serving">Model-serving platform engineer</a>, <a href="../roles.html#inference">Inference engineering lead</a></p>
+<h2 id="the-mental-model">The mental model</h2>
+<p>A GPU runs thousands of threads in groups that execute the same instruction. It is fast when work is parallel and data is already nearby.</p>
+<div class="codehilite"><pre><span></span><code>registers → shared memory (on chip) → L2 cache → HBM (device memory)
+          → NVLink (other GPUs) → PCIe (host) → network (other nodes)
+faster, smaller ─────────────────────────────→ slower, larger
+</code></pre></div>
+
+<p>Ask which resource limits a kernel. If it performs few operations per byte read, it is <strong>memory-bound</strong>, and more compute will not help. That is decode with small batches. If it performs many, it is <strong>compute-bound</strong>. That is prefill.</p>
+<p>A useful upper bound for one sequence of a dense model is:</p>
+<div class="codehilite"><pre><span></span><code>decode tokens/s  ≤  memory bandwidth ÷ bytes of weights read per token
+</code></pre></div>
+
+<p>A model with 16 GB of weights on a GPU with 3.2 TB/s bandwidth cannot exceed about 200 tokens per second for one sequence. Batching shares that weight read across many sequences.</p>
+<h2 id="cuda-fundamentals">CUDA fundamentals</h2>
+<ul>
+<li>A <strong>kernel</strong> runs over a grid of blocks. Threads in one block share fast on-chip memory.</li>
+<li><strong>Streams</strong> queue work asynchronously. The CPU continues until something forces a wait.</li>
+<li>Reading one value back, such as calling <code>.item()</code> in PyTorch, forces that wait. In a hot loop it is expensive.</li>
+<li>Host-to-device copies are slow. Use pinned memory and batch the transfers.</li>
+<li>Allocation is slow, so frameworks keep a memory pool. "Out of memory" can therefore mean fragmentation.</li>
+</ul>
+<h2 id="profile-before-changing-anything">Profile before changing anything</h2>
+<ol>
+<li><code>nvidia-smi</code> and DCGM: is the GPU busy, hot, throttled or reporting errors?</li>
+<li>Engine metrics: is time spent queueing, in prefill or in decode?</li>
+<li>PyTorch Profiler: which operators dominate, and are there gaps between them?</li>
+<li>Nsight Systems: a timeline of CPU, kernels, copies and communication.</li>
+<li>Nsight Compute: one kernel in detail.</li>
+</ol>
+<p>When you must time GPU work by hand, synchronise first. Otherwise you measure how quickly work was <em>queued</em>.</p>
+<p>Gaps in the timeline mean the CPU, tokenizer or scheduler is the bottleneck. Check this before writing a kernel. Custom kernels, whether in CUDA, CUTLASS or the Triton language, are a last step for a proven hot spot. The Triton <em>language</em> and Triton <em>Inference Server</em> are unrelated projects.</p>
+<h2 id="interconnects">Interconnects</h2>
+<table>
+<thead>
+<tr>
+<th>Link</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NVLink, NVSwitch</td>
+<td>GPU to GPU inside a node or rack</td>
+</tr>
+<tr>
+<td>PCIe</td>
+<td>GPU to host and network card</td>
+</tr>
+<tr>
+<td>InfiniBand, RoCE</td>
+<td>Node to node with RDMA</td>
+</tr>
+</tbody>
+</table>
+<p><strong>RDMA</strong> lets a network card move data without involving the remote CPU. <strong>NCCL</strong> provides collective operations such as all-reduce and all-to-all. <strong>NIXL</strong> targets point-to-point transfers for inference, such as moving KV cache.</p>
+<p>When multi-node inference is slow or hangs, check that NCCL chose the intended interface, that GPUs and network cards share a PCIe root, that every node runs the same versions, and, for RoCE, that congestion control is configured. Test the network alone before blaming the engine.</p>
+<h2 id="capacity-planning">Capacity planning</h2>
+<p>Start with memory, because it decides whether the model runs at all.</p>
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/gpu_sizing.py">labs/gpu_sizing.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""First-pass GPU sizing for LLM serving: weights + KV cache -&gt; concurrency."""</span>
+
+<span class="n">GIB</span> <span class="o">=</span> <span class="mi">1024</span> <span class="o">**</span> <span class="mi">3</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">kv_bytes_per_token</span><span class="p">(</span><span class="n">layers</span><span class="p">,</span> <span class="n">kv_heads</span><span class="p">,</span> <span class="n">head_dim</span><span class="p">,</span> <span class="n">bytes_per_value</span><span class="o">=</span><span class="mi">2</span><span class="p">):</span>
+    <span class="k">return</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">layers</span> <span class="o">*</span> <span class="n">kv_heads</span> <span class="o">*</span> <span class="n">head_dim</span> <span class="o">*</span> <span class="n">bytes_per_value</span>    <span class="c1"># 2 = keys and values</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">size</span><span class="p">(</span><span class="n">params_b</span><span class="p">,</span> <span class="n">weight_bits</span><span class="p">,</span> <span class="n">layers</span><span class="p">,</span> <span class="n">kv_heads</span><span class="p">,</span> <span class="n">head_dim</span><span class="p">,</span> <span class="n">tokens_per_seq</span><span class="p">,</span>
+         <span class="n">gpu_gib</span><span class="o">=</span><span class="mi">80</span><span class="p">,</span> <span class="n">gpus</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">mem_fraction</span><span class="o">=</span><span class="mf">0.90</span><span class="p">,</span> <span class="n">overhead_gib_per_gpu</span><span class="o">=</span><span class="mi">2</span><span class="p">):</span>
+    <span class="n">weights</span> <span class="o">=</span> <span class="n">params_b</span> <span class="o">*</span> <span class="mf">1e9</span> <span class="o">*</span> <span class="n">weight_bits</span> <span class="o">/</span> <span class="mi">8</span> <span class="o">/</span> <span class="n">GIB</span>
+    <span class="n">usable</span> <span class="o">=</span> <span class="n">gpus</span> <span class="o">*</span> <span class="p">(</span><span class="n">gpu_gib</span> <span class="o">*</span> <span class="n">mem_fraction</span> <span class="o">-</span> <span class="n">overhead_gib_per_gpu</span><span class="p">)</span>
+    <span class="n">free</span> <span class="o">=</span> <span class="n">usable</span> <span class="o">-</span> <span class="n">weights</span>
+    <span class="n">per_seq</span> <span class="o">=</span> <span class="n">kv_bytes_per_token</span><span class="p">(</span><span class="n">layers</span><span class="p">,</span> <span class="n">kv_heads</span><span class="p">,</span> <span class="n">head_dim</span><span class="p">)</span> <span class="o">*</span> <span class="n">tokens_per_seq</span> <span class="o">/</span> <span class="n">GIB</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"weights_gib"</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">weights</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="s2">"kv_free_gib"</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">free</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
+            <span class="s2">"kv_gib_per_seq"</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">per_seq</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span>
+            <span class="s2">"max_concurrent"</span><span class="p">:</span> <span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">free</span> <span class="o">/</span> <span class="n">per_seq</span><span class="p">))}</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="c1"># Shapes of common dense models: 8B (32 layers) and 70B (80 layers), both 8 KV heads.</span>
+    <span class="n">m8</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">params_b</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">layers</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span> <span class="n">kv_heads</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">head_dim</span><span class="o">=</span><span class="mi">128</span><span class="p">)</span>
+    <span class="n">m70</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">params_b</span><span class="o">=</span><span class="mi">70</span><span class="p">,</span> <span class="n">layers</span><span class="o">=</span><span class="mi">80</span><span class="p">,</span> <span class="n">kv_heads</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">head_dim</span><span class="o">=</span><span class="mi">128</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"8B  FP16 1 GPU "</span><span class="p">,</span> <span class="n">size</span><span class="p">(</span><span class="o">**</span><span class="n">m8</span><span class="p">,</span> <span class="n">weight_bits</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">tokens_per_seq</span><span class="o">=</span><span class="mi">8192</span><span class="p">))</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"70B FP16 1 GPU "</span><span class="p">,</span> <span class="n">size</span><span class="p">(</span><span class="o">**</span><span class="n">m70</span><span class="p">,</span> <span class="n">weight_bits</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">tokens_per_seq</span><span class="o">=</span><span class="mi">8192</span><span class="p">))</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"70B FP16 4 GPUs"</span><span class="p">,</span> <span class="n">size</span><span class="p">(</span><span class="o">**</span><span class="n">m70</span><span class="p">,</span> <span class="n">weight_bits</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">tokens_per_seq</span><span class="o">=</span><span class="mi">8192</span><span class="p">,</span> <span class="n">gpus</span><span class="o">=</span><span class="mi">4</span><span class="p">))</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"70B INT4 1 GPU "</span><span class="p">,</span> <span class="n">size</span><span class="p">(</span><span class="o">**</span><span class="n">m70</span><span class="p">,</span> <span class="n">weight_bits</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">tokens_per_seq</span><span class="o">=</span><span class="mi">8192</span><span class="p">))</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">8B  FP16 1 GPU  {&#x27;weights_gib&#x27;: 14.9, &#x27;kv_free_gib&#x27;: 55.1, &#x27;kv_gib_per_seq&#x27;: 1.0, &#x27;max_concurrent&#x27;: 55}
+70B FP16 1 GPU  {&#x27;weights_gib&#x27;: 130.4, &#x27;kv_free_gib&#x27;: -60.4, &#x27;kv_gib_per_seq&#x27;: 2.5, &#x27;max_concurrent&#x27;: 0}
+70B FP16 4 GPUs {&#x27;weights_gib&#x27;: 130.4, &#x27;kv_free_gib&#x27;: 149.6, &#x27;kv_gib_per_seq&#x27;: 2.5, &#x27;max_concurrent&#x27;: 59}
+70B INT4 1 GPU  {&#x27;weights_gib&#x27;: 32.6, &#x27;kv_free_gib&#x27;: 37.4, &#x27;kv_gib_per_seq&#x27;: 2.5, &#x27;max_concurrent&#x27;: 14}
+</pre></div>
+
+<p>The <a href="../calculator.html">sizing calculator</a> runs the same formula in the browser. Then plan for throughput:</p>
+<ol>
+<li>Forecast peak requests per second, and the distribution of input and output tokens.</li>
+<li>Measure goodput for one replica at your latency targets.</li>
+<li><code>replicas = peak rate ÷ goodput per replica ÷ target utilisation</code>.</li>
+<li>Add spare capacity for a failed node and for rollouts.</li>
+</ol>
+<p>For example, a peak of 40 requests per second, 6 per replica and 70% target utilisation gives <code>40 ÷ 6 ÷ 0.7 = 9.5</code>, so 10 replicas, plus spares. Real token counts, not request counts, should drive the forecast.</p>
+<p><strong>Scale up or spill over?</strong> Loading a large model takes minutes, so autoscaling cannot absorb a sudden spike. Keep a warm buffer and send overflow to a cloud model through the gateway. Agree beforehand which data may leave, how quality differs and what it may cost. Owned GPUs become economical when utilisation stays high. Compare cost per million tokens <em>at your actual utilisation</em>.</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>The GPU shows 100% utilisation, but throughput is poor. Why?</summary><p>That number only says that a kernel was running. Small batches can keep it busy while waiting on memory. I would look at batch size, memory-bandwidth activity, tokens per second and gaps in the profile, then raise concurrency if the latency target allows.</p></details><details class='qa'><summary>How many GPUs do you need for a 70B model?</summary><p>In FP16 the weights take about 130 GiB, so two 80 GB cards barely hold them and leave little cache. Four give useful concurrency. In 4-bit, one card holds it with room for a modest number of sequences. The final count depends on context length, traffic and latency targets, so I would size by memory and confirm by load test.</p></details>
+<h2 id="practice">Practice</h2><p>Use the calculator to compare FP16 and 4-bit for one model at 4K and 32K tokens per sequence. Explain which resource runs out first in each case.</p>
+</article>
+<button type="button" class="done" data-done="14" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="13-inference.html">← Inference engineering</a><a rel="next" href="15-kubernetes.html">Kubernetes, GPUs and delivery →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

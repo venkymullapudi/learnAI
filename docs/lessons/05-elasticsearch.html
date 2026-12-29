@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elasticsearch and vector search · learnAI</title>
+<meta name="description" content="Mappings, analyzers, shards, lifecycle, query tuning, and hybrid lexical and vector search.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html" aria-current=page>Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Elasticsearch and vector search</h1><p class="lede">Mappings, analyzers, shards, lifecycle, query tuning, and hybrid lexical and vector search.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#platform">AI platform engineer</a></p>
+<h2 id="mappings-and-analyzers">Mappings and analyzers</h2>
+<p>An inverted index maps each term to the documents that contain it. The <strong>analyzer</strong> decides what a term is: a tokenizer splits the text, and filters lowercase, stem or add synonyms. A search misses when index-time and query-time analysis disagree.</p>
+<ul>
+<li><code>text</code> is analysed, for full-text search.</li>
+<li><code>keyword</code> is stored whole, for filters, sorting and aggregations.</li>
+<li>Use both on one field when you need both.</li>
+<li>Set <code>dynamic</code> to <code>strict</code> or <code>false</code> in production. Uncontrolled fields cause mapping explosion.</li>
+</ul>
+<div class="codehilite"><pre><span></span><code><span class="err">PUT</span><span class="w"> </span><span class="err">kb</span><span class="mi">-</span><span class="err">v</span><span class="mi">1</span>
+<span class="p">{</span>
+<span class="w">  </span><span class="nt">"settings"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"number_of_shards"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"number_of_replicas"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"analysis"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"filter"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"en_stem"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"stemmer"</span><span class="p">,</span><span class="w"> </span><span class="nt">"language"</span><span class="p">:</span><span class="w"> </span><span class="s2">"english"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"analyzer"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">"kb_text"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"custom"</span><span class="p">,</span><span class="w"> </span><span class="nt">"tokenizer"</span><span class="p">:</span><span class="w"> </span><span class="s2">"standard"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"filter"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"lowercase"</span><span class="p">,</span><span class="w"> </span><span class="s2">"en_stem"</span><span class="p">]</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">      </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"mappings"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"dynamic"</span><span class="p">:</span><span class="w"> </span><span class="s2">"strict"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"tenant"</span><span class="p">:</span><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"keyword"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"acl"</span><span class="p">:</span><span class="w">       </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"keyword"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"title"</span><span class="p">:</span><span class="w">     </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"text"</span><span class="p">,</span><span class="w"> </span><span class="nt">"analyzer"</span><span class="p">:</span><span class="w"> </span><span class="s2">"kb_text"</span><span class="p">,</span>
+<span class="w">                     </span><span class="nt">"fields"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"raw"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"keyword"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"body"</span><span class="p">:</span><span class="w">      </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"text"</span><span class="p">,</span><span class="w"> </span><span class="nt">"analyzer"</span><span class="p">:</span><span class="w"> </span><span class="s2">"kb_text"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"updated"</span><span class="p">:</span><span class="w">   </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"date"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"embedding"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"dense_vector"</span><span class="p">,</span><span class="w"> </span><span class="nt">"dims"</span><span class="p">:</span><span class="w"> </span><span class="mi">768</span><span class="p">,</span>
+<span class="w">                     </span><span class="nt">"index"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"similarity"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cosine"</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>Most existing field mappings cannot be changed. Create <code>kb-v2</code>, reindex, and move an <strong>alias</strong> from the old index to the new one in a single atomic request. Applications only ever use the alias.</p>
+<h2 id="shards-and-replicas">Shards and replicas</h2>
+<p>A shard is a Lucene index. Primaries split the data, and replicas add availability and read capacity. The number of primaries is fixed at creation, apart from the split and shrink operations.</p>
+<ul>
+<li>Elastic's general guidance is 10–50 GB per shard.</li>
+<li>Too many small shards waste heap and slow the cluster state. This is the most common sizing error.</li>
+<li>A search visits one copy of each relevant shard, so its latency follows the slowest one.</li>
+<li>Custom routing by tenant avoids that fan-out, but a large tenant can overload one shard.</li>
+</ul>
+<h2 id="queries">Queries</h2>
+<p>Put yes/no conditions in <code>filter</code>: they skip scoring and can be cached. Put relevance in <code>must</code> or <code>should</code>. <strong>BM25</strong> scores a term higher when it is rare across the index and frequent in the document, with diminishing returns and a length correction.</p>
+<p>Terms aggregations are approximate across shards. Raise <code>shard_size</code> for better accuracy, and use a composite aggregation to page through every bucket. For deep paging, use <code>search_after</code> with a point in time instead of a large <code>from</code>.</p>
+<h2 id="vector-and-hybrid-search">Vector and hybrid search</h2>
+<p>Exact nearest-neighbour search compares every vector. <strong>HNSW</strong> walks a layered graph instead, which is fast and approximate.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Raise it to</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>m</code></td>
+<td>Improve recall through more links</td>
+<td>Memory and indexing time</td>
+</tr>
+<tr>
+<td><code>ef_construction</code></td>
+<td>Build a better graph</td>
+<td>Indexing time</td>
+</tr>
+<tr>
+<td><code>num_candidates</code></td>
+<td>Improve recall at query time</td>
+<td>Latency</td>
+</tr>
+</tbody>
+</table>
+<p>Vectors dominate memory. One float32 vector of 768 dimensions takes about 3 KB. Quantisation stores smaller versions (int8, int4 or binary) for the graph walk, then rescores the best results with the originals. Defaults depend on version and dimensions, so set the index type explicitly.</p>
+<p>Lexical search finds exact identifiers and rare words. Vector search finds paraphrases. Combine them with a retriever:</p>
+<div class="codehilite"><pre><span></span><code><span class="err">GET</span><span class="w"> </span><span class="err">kb/_search</span>
+<span class="p">{</span>
+<span class="w">  </span><span class="nt">"retriever"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"rrf"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"retrievers"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">        </span><span class="p">{</span><span class="w"> </span><span class="nt">"standard"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"query"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"bool"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"must"</span><span class="p">:</span><span class="w">   </span><span class="p">{</span><span class="w"> </span><span class="nt">"multi_match"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"query"</span><span class="p">:</span><span class="w"> </span><span class="s2">"reset expired token"</span><span class="p">,</span>
+<span class="w">                                         </span><span class="nt">"fields"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"title^2"</span><span class="p">,</span><span class="w"> </span><span class="s2">"body"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
+<span class="w">            </span><span class="nt">"filter"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"term"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"tenant"</span><span class="p">:</span><span class="w"> </span><span class="s2">"t1"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                        </span><span class="p">{</span><span class="w"> </span><span class="nt">"terms"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"acl"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"group-a"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
+<span class="w">        </span><span class="p">{</span><span class="w"> </span><span class="nt">"knn"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"field"</span><span class="p">:</span><span class="w"> </span><span class="s2">"embedding"</span><span class="p">,</span><span class="w"> </span><span class="nt">"query_vector"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.12</span><span class="p">,</span><span class="w"> </span><span class="mf">-0.03</span><span class="p">,</span><span class="w"> </span><span class="s2">"…"</span><span class="p">],</span>
+<span class="w">                   </span><span class="nt">"k"</span><span class="p">:</span><span class="w"> </span><span class="mi">50</span><span class="p">,</span><span class="w"> </span><span class="nt">"num_candidates"</span><span class="p">:</span><span class="w"> </span><span class="mi">200</span><span class="p">,</span>
+<span class="w">                   </span><span class="nt">"filter"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"term"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"tenant"</span><span class="p">:</span><span class="w"> </span><span class="s2">"t1"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                               </span><span class="p">{</span><span class="w"> </span><span class="nt">"terms"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"acl"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"group-a"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<span class="w">      </span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"rank_window_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">50</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"size"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>The tenant and access filters appear in <strong>both</strong> branches. Filtering after the vector search could return too few results, and forgetting it in one branch leaks data.</p>
+<h2 id="index-lifecycle-management">Index lifecycle management</h2>
+<p>For time-based data, write to a data stream. An ILM policy rolls over at a size or age, then moves old indices through warm, cold and frozen tiers and finally deletes them. Roll over on primary shard size so shards stay even.</p>
+<h2 id="tuning-checklist">Tuning checklist</h2>
+<ol>
+<li>For slow searches, use the <code>profile</code> API and the slow log. Look for leading wildcards, scripts and too many shards.</li>
+<li>For slow indexing, use the bulk API, lengthen <code>refresh_interval</code>, and drop replicas during an initial load.</li>
+<li>If memory is under pressure, keep heap at or below half of RAM and below the compressed-pointer limit (about 30 GB). The file system cache needs the rest, and HNSW needs its vectors in it.</li>
+<li>For wrong results, use <code>_analyze</code> to see the tokens and <code>_explain</code> to see the score.</li>
+</ol>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>Search for &quot;E4012&quot; returns the wrong article. Why, and what is the fix?</summary><p>Embeddings capture meaning and often blur identifiers. Add a lexical branch, and check with <code>_analyze</code> that the tokenizer keeps the code whole. A <code>keyword</code> subfield with a boost for exact matches makes it reliable.</p></details><details class='qa'><summary>How do you change an analyzer without downtime?</summary><p>Create a new index with the new analyzer, dual-write or replay changes, reindex the old data, compare relevance on a judged query set, and switch the alias. Keep the old index until you are sure you will not roll back.</p></details>
+<h2 id="practice">Practice</h2><p>Index a few hundred of your own notes. Judge 20 queries, then measure lexical, vector and hybrid search separately. The next lesson provides the metrics.</p>
+</article>
+<button type="button" class="done" data-done="05" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="04-data-stores.html">← SQL, NoSQL and data modelling</a><a rel="next" href="06-rag.html">Retrieval-augmented generation →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

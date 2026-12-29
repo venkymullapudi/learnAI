@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI governance and lifecycle control · learnAI</title>
+<meta name="description" content="Connecting registration, automated gates, routing and runtime monitoring into one auditable loop.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html" aria-current=page>AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>AI governance and lifecycle control</h1><p class="lede">Connecting registration, automated gates, routing and runtime monitoring into one auditable loop.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#governance">AI governance architect</a>, <a href="../roles.html#automation">AI and automation leader</a></p>
+<h2 id="the-gap-to-close">The gap to close</h2>
+<p>Many organisations review AI systems before launch and monitor them after launch, but nothing connects the two. A form says "approved for internal use", while the running system serves customers with a different model. The engineering goal is a <strong>closed loop</strong>: what was approved is what runs, and what happens at runtime changes the approval.</p>
+<div class="codehilite"><pre><span></span><code> intake &amp; registry ──► automated gate ──► router / gateway ──► runtime
+        ▲                                      ▲                  │
+        │                                      │ contain          ▼
+        └──────── re-review ◄──── feedback ◄───┴──────── monitoring
+</code></pre></div>
+
+<h2 id="the-components-and-their-contracts">The components and their contracts</h2>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Owns</th>
+<th>Provides</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Registry</td>
+<td>Identity, owner, purpose, risk tier, versions</td>
+<td>A stable system ID and version</td>
+</tr>
+<tr>
+<td>Gate</td>
+<td>Policy evaluation</td>
+<td>A signed decision with reasons and expiry</td>
+</tr>
+<tr>
+<td>Router</td>
+<td>Enforcement on live traffic</td>
+<td>A record of what actually served each request</td>
+</tr>
+<tr>
+<td>Monitoring</td>
+<td>Signals and thresholds</td>
+<td>Alerts linked to system and version</td>
+</tr>
+<tr>
+<td>Containment</td>
+<td>Limit, fall back or disable</td>
+<td>A state change that the router obeys</td>
+</tr>
+</tbody>
+</table>
+<p>The most important design choice is <strong>one ID everywhere</strong>. If registry, pipeline, gateway and traces share a system ID and version, traceability is a query. If each team invents its own, it becomes a yearly spreadsheet exercise.</p>
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/governance_loop.py">labs/governance_loop.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""Lifecycle governance in one file: register -&gt; gate -&gt; route -&gt; monitor -&gt; contain."""</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
+
+<span class="n">POLICY</span> <span class="o">=</span> <span class="p">{</span>  <span class="c1"># policy as data: versioned, reviewed and tested like code</span>
+    <span class="s2">"version"</span><span class="p">:</span> <span class="s2">"2"</span><span class="p">,</span>
+    <span class="s2">"low"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"evidence"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"owner"</span><span class="p">,</span> <span class="s2">"eval_report"</span><span class="p">},</span> <span class="s2">"human_approval"</span><span class="p">:</span> <span class="kc">False</span><span class="p">},</span>
+    <span class="s2">"high"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"evidence"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"owner"</span><span class="p">,</span> <span class="s2">"eval_report"</span><span class="p">,</span> <span class="s2">"threat_model"</span><span class="p">,</span> <span class="s2">"rollback_plan"</span><span class="p">},</span>
+             <span class="s2">"human_approval"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
+<span class="p">}</span>
+
+
+<span class="nd">@dataclass</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">System</span><span class="p">:</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">version</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">risk</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">evidence</span><span class="p">:</span> <span class="nb">set</span>
+    <span class="n">approved_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"registered"</span>
+    <span class="n">audit</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">log</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">,</span> <span class="o">**</span><span class="n">detail</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">audit</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"system"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">@</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">version</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"event"</span><span class="p">:</span> <span class="n">event</span><span class="p">,</span> <span class="o">**</span><span class="n">detail</span><span class="p">})</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">gate</span><span class="p">(</span><span class="n">s</span><span class="p">):</span>
+    <span class="n">rule</span><span class="p">,</span> <span class="n">reasons</span> <span class="o">=</span> <span class="n">POLICY</span><span class="p">[</span><span class="n">s</span><span class="o">.</span><span class="n">risk</span><span class="p">],</span> <span class="p">[]</span>
+    <span class="n">missing</span> <span class="o">=</span> <span class="n">rule</span><span class="p">[</span><span class="s2">"evidence"</span><span class="p">]</span> <span class="o">-</span> <span class="n">s</span><span class="o">.</span><span class="n">evidence</span>
+    <span class="k">if</span> <span class="n">missing</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"missing evidence: </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">rule</span><span class="p">[</span><span class="s2">"human_approval"</span><span class="p">]</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">s</span><span class="o">.</span><span class="n">approved_by</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"needs human approval"</span><span class="p">)</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"blocked"</span> <span class="k">if</span> <span class="n">reasons</span> <span class="k">else</span> <span class="s2">"approved"</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="s2">"gate"</span><span class="p">,</span> <span class="n">policy</span><span class="o">=</span><span class="n">POLICY</span><span class="p">[</span><span class="s2">"version"</span><span class="p">],</span> <span class="n">decision</span><span class="o">=</span><span class="n">s</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">reasons</span><span class="o">=</span><span class="n">reasons</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">s</span><span class="o">.</span><span class="n">status</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">route</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">fallback</span><span class="o">=</span><span class="s2">"human_queue"</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The runtime enforces the gate: unapproved or contained systems get no traffic."""</span>
+    <span class="n">target</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">id</span> <span class="k">if</span> <span class="n">s</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"approved"</span> <span class="k">else</span> <span class="n">fallback</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="s2">"route"</span><span class="p">,</span> <span class="n">target</span><span class="o">=</span><span class="n">target</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">target</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">monitor</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">violation_rate</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mf">0.02</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">violation_rate</span> <span class="o">&gt;</span> <span class="n">limit</span> <span class="ow">and</span> <span class="n">s</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"approved"</span><span class="p">:</span>
+        <span class="n">s</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"contained"</span>
+        <span class="n">s</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="s2">"contain"</span><span class="p">,</span> <span class="n">violation_rate</span><span class="o">=</span><span class="n">violation_rate</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">limit</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">System</span><span class="p">(</span><span class="s2">"claims-helper"</span><span class="p">,</span> <span class="s2">"1.4"</span><span class="p">,</span> <span class="s2">"high"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"owner"</span><span class="p">,</span> <span class="s2">"eval_report"</span><span class="p">,</span> <span class="s2">"threat_model"</span><span class="p">})</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">gate</span><span class="p">(</span><span class="n">s</span><span class="p">),</span> <span class="s2">"-&gt;"</span><span class="p">,</span> <span class="n">route</span><span class="p">(</span><span class="n">s</span><span class="p">))</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">evidence</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="s2">"rollback_plan"</span><span class="p">);</span> <span class="n">s</span><span class="o">.</span><span class="n">approved_by</span> <span class="o">=</span> <span class="s2">"risk-board"</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">gate</span><span class="p">(</span><span class="n">s</span><span class="p">),</span> <span class="s2">"-&gt;"</span><span class="p">,</span> <span class="n">route</span><span class="p">(</span><span class="n">s</span><span class="p">))</span>
+    <span class="n">monitor</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">violation_rate</span><span class="o">=</span><span class="mf">0.05</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="s2">"-&gt;"</span><span class="p">,</span> <span class="n">route</span><span class="p">(</span><span class="n">s</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">s</span><span class="o">.</span><span class="n">audit</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">blocked -&gt; human_queue
+approved -&gt; claims-helper
+contained -&gt; human_queue
+{&#x27;system&#x27;: &#x27;claims-helper@1.4&#x27;, &#x27;event&#x27;: &#x27;gate&#x27;, &#x27;policy&#x27;: &#x27;2&#x27;, &#x27;decision&#x27;: &#x27;blocked&#x27;, &#x27;reasons&#x27;: [&quot;missing evidence: [&#x27;rollback_plan&#x27;]&quot;, &#x27;needs human approval&#x27;]}
+{&#x27;system&#x27;: &#x27;claims-helper@1.4&#x27;, &#x27;event&#x27;: &#x27;route&#x27;, &#x27;target&#x27;: &#x27;human_queue&#x27;}
+{&#x27;system&#x27;: &#x27;claims-helper@1.4&#x27;, &#x27;event&#x27;: &#x27;gate&#x27;, &#x27;policy&#x27;: &#x27;2&#x27;, &#x27;decision&#x27;: &#x27;approved&#x27;, &#x27;reasons&#x27;: []}
+{&#x27;system&#x27;: &#x27;claims-helper@1.4&#x27;, &#x27;event&#x27;: &#x27;route&#x27;, &#x27;target&#x27;: &#x27;claims-helper&#x27;}
+{&#x27;system&#x27;: &#x27;claims-helper@1.4&#x27;, &#x27;event&#x27;: &#x27;contain&#x27;, &#x27;violation_rate&#x27;: 0.05, &#x27;limit&#x27;: 0.02}
+{&#x27;system&#x27;: &#x27;claims-helper@1.4&#x27;, &#x27;event&#x27;: &#x27;route&#x27;, &#x27;target&#x27;: &#x27;human_queue&#x27;}
+</pre></div>
+
+<p>Notice that the router checks status on every request, containment needs no deployment, and each decision records the policy version that made it.</p>
+<h2 id="policy-as-code">Policy as code</h2>
+<p>Write rules in a versioned, tested form, for example with Open Policy Agent. Automate what can be verified: an owner exists, the evaluation is recent and above its threshold, the data classification matches the model's location, and the deployed digest equals the approved digest. Send judgement to people: purpose, fairness trade-offs, residual risk.</p>
+<ul>
+<li>Return <em>all</em> reasons for a block, with how to fix each.</li>
+<li>Roll out new rules in warn-only mode, then enforce them.</li>
+<li>Allow exceptions, each with an approver, a reason and an expiry date.</li>
+<li>Test policies with examples that must pass and examples that must fail.</li>
+</ul>
+<p>Match effort to risk. If a low-risk internal tool faces the same process as a high-risk one, teams will avoid registering at all.</p>
+<h2 id="change-after-approval">Change after approval</h2>
+<p>Decide which changes invalidate an approval. A new base model, a new data source, a new tool with write access or a new user group usually should. A wording fix usually should not. Detect changes by comparing the running configuration with the approved one, instead of trusting people to report them.</p>
+<h2 id="human-review-that-works">Human review that works</h2>
+<p>People approve almost anything when they see too many requests. Send only uncertain or consequential cases, show the evidence beside the proposed action, and make rejecting as easy as approving. Measure override rate and time per decision, and insert known-bad cases occasionally. Feed the decisions back into evaluation sets.</p>
+<h2 id="evidence-for-audit">Evidence for audit</h2>
+<p>An auditor asks: which AI systems exist, who approved this one, on what evidence, what changed, and what happened when it failed? Generate that evidence as a by-product of normal work, in an append-only log with restricted access and a retention period.</p>
+<p>Frameworks worth knowing:</p>
+<ul>
+<li><strong>NIST AI RMF</strong>: govern, map, measure and manage. Voluntary, and a useful shared vocabulary.</li>
+<li><strong>ISO/IEC 42001</strong>: a certifiable management system for AI.</li>
+<li><strong>EU AI Act</strong>: legal duties by risk level. Amendments adopted in 2026 moved the main high-risk obligations to 2 December 2027 for stand-alone systems and 2 August 2028 for AI built into regulated products. Other duties apply on different dates, so confirm yours with legal counsel.</li>
+<li><strong>Sector rules</strong>, such as model risk management in finance or validation in pharmaceuticals.</li>
+</ul>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>Where would you start if none of this exists?</summary><p>With an inventory taken from gateway traffic, because it shows what is really running. Then assign IDs and owners, and enforce one simple rule at the gateway: unregistered systems get a warning, and later no access. That creates a working loop early, and gates and monitoring can be added to it.</p></details><details class='qa'><summary>Teams say the gate slows them down. How do you respond?</summary><p>Measure where the time goes. It is usually waiting for people or unclear requirements. Automate evidence collection from CI, give low-risk systems instant approval, and show requirements at the start. Keep the strict path for the few systems that need it.</p></details><details class='qa'><summary>How do you contain a misbehaving system?</summary><p>Use graded actions agreed in advance: disable a tool, restrict to a user group, route to a fallback or stop completely. Automate the reversible ones on clear thresholds, and have people decide the rest. Restoring service requires a new gate decision.</p></details>
+<h2 id="practice">Practice</h2><p>Extend the lab so that approval expires after 90 days and a changed model version returns the system to <code>registered</code>. Add tests for both.</p>
+</article>
+<button type="button" class="done" data-done="19" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="18-voice.html">← Conversational and voice agents</a><a rel="next" href="20-enterprise-automation.html">Enterprise automation and AIOps →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

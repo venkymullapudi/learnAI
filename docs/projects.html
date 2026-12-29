@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projects · learnAI</title>
+<meta name="description" content="Six portfolio projects for AI engineering roles.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="index.html">learnAI</a><nav aria-label="Main"><a href="index.html">Lessons</a><a href="roles.html">Roles</a><a href="projects.html" aria-current=page>Projects</a><a href="questions.html">Questions</a><a href="calculator.html">GPU calculator</a></nav></header>
+<main id="main"><h1>Projects</h1><p>Each project produces something you can demonstrate and discuss. Finish a small version end to end before adding more. Use public or invented data.</p>
+<h2 id="agent-platform-kit">Agent platform kit</h2>
+<p>Build a small library and CLI that lets another developer create an agent with two tools in ten minutes.</p>
+<ul>
+<li><strong>Include</strong> typed tool definitions, limits, checkpoints, approval for writes, an MCP server and tracing.</li>
+<li><strong>Prove it</strong> by killing the process halfway through a run. It should resume without repeating a side effect.</li>
+<li><strong>Show</strong> the quick start, a design document and a video of someone else using it.</li>
+</ul>
+<h2 id="cited-knowledge-assistant">Cited knowledge assistant</h2>
+<p>Answer questions over a public document set, with sources.</p>
+<ul>
+<li><strong>Include</strong> hybrid search, reranking, access filters, citation checks and abstention. Collect feedback through a queue with an idempotent consumer.</li>
+<li><strong>Prove it</strong> with 100 judged questions, including 20 that cannot be answered. Report recall@10, faithfulness and cost per answer.</li>
+<li><strong>Show</strong> a table of what each change did to those numbers, including changes that did not help.</li>
+</ul>
+<h2 id="production-inference-service">Production inference service</h2>
+<p>Serve an open model behind a gateway. A small model on one rented GPU is enough.</p>
+<ul>
+<li><strong>Include</strong> infrastructure as code, a pinned release, streaming, token limits, dashboards, SLO alerts and a canary with rollback.</li>
+<li><strong>Prove it</strong> with a load test at fixed arrival rates. Plot goodput, then repeat with one optimisation.</li>
+<li><strong>Show</strong> a capacity plan that predicts the GPUs needed for ten times the traffic, and a review of an incident you caused on purpose.</li>
+</ul>
+<h2 id="voice-support-agent">Voice support agent</h2>
+<p>Build an agent that handles one support task by voice, such as changing a delivery date.</p>
+<ul>
+<li><strong>Include</strong> streaming recognition and synthesis, endpointing, barge-in, a rules engine for policy and handover with a summary.</li>
+<li><strong>Prove it</strong> with 50 simulated calls that include noise, interruptions and mixed language. Report task success, latency at p50 and p95, and false interruptions.</li>
+<li><strong>Show</strong> a timeline of one turn that explains where each millisecond goes.</li>
+</ul>
+<h2 id="governance-control-loop">Governance control loop</h2>
+<p>Connect registration to runtime enforcement for two example AI systems with different risk levels.</p>
+<ul>
+<li><strong>Include</strong> a registry, policy as code, a gateway that enforces status, monitoring and automatic containment.</li>
+<li><strong>Prove it</strong> by deploying an unapproved version and by raising the violation rate. Both should be stopped without a deployment.</li>
+<li><strong>Show</strong> one query that returns the full history of a system, from registration to containment.</li>
+</ul>
+<h2 id="safe-remediation-service">Safe remediation service</h2>
+<p>Automate one operational fix in a test environment.</p>
+<ul>
+<li><strong>Include</strong> preconditions, a dry run, a limit on scope, verification, approval mode and an audit log.</li>
+<li><strong>Prove it</strong> by feeding it a stale alert, a fix that fails and a sudden flood of alerts.</li>
+<li><strong>Show</strong> a one-page business case with a measured baseline and a pessimistic adoption rate.</li>
+</ul></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

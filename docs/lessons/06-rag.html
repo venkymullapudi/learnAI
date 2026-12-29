@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retrieval-augmented generation · learnAI</title>
+<meta name="description" content="Parsing, chunking, hybrid search, reranking and cited answers, plus how to find which stage failed.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html" aria-current=page>Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Retrieval-augmented generation</h1><p class="lede">Parsing, chunking, hybrid search, reranking and cited answers, plus how to find which stage failed.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#platform">AI platform engineer</a>, <a href="../roles.html#applied">Applied AI engineer</a>, <a href="../roles.html#staff">Staff AI engineer</a>, <a href="../roles.html#conversational">Conversational AI lead</a></p>
+<h2 id="the-pipeline">The pipeline</h2>
+<div class="codehilite"><pre><span></span><code>OFFLINE  parse → clean → chunk → add metadata and permissions → embed → index
+ONLINE   understand query → retrieve (lexical + vector) → fuse → rerank
+         → assemble context → generate with citations → verify → answer or abstain
+</code></pre></div>
+
+<p>RAG gives a model current, private and citable knowledge. It does not make a model truthful. A wrong passage leads to a confident wrong answer.</p>
+<h2 id="preparing-documents">Preparing documents</h2>
+<p><strong>Parsing</strong> limits everything after it. Tables turned into word soup and lost headings cannot be repaired by a better model. Inspect parsed output by hand for each document type.</p>
+<p><strong>Chunking</strong> balances precision and context. Start with sections of about 300–500 tokens that follow the document's structure, then measure.</p>
+<ul>
+<li>Prefix each chunk with its document title and heading path.</li>
+<li>Keep tables, code blocks and numbered procedures whole.</li>
+<li>Use <em>parent-child</em> retrieval: search small chunks, then pass the larger parent section to the model.</li>
+<li>Store source, version, effective date, language and access groups with each chunk.</li>
+</ul>
+<p><strong>Updates</strong> matter as much as the first load. Use stable chunk IDs, re-embed only what changed, and remove deleted documents promptly. Changing the embedding model means re-embedding everything: vectors from different models cannot be compared.</p>
+<h2 id="retrieval-that-holds-up">Retrieval that holds up</h2>
+<ol>
+<li>Retrieve 50–100 candidates from both lexical and vector search.</li>
+<li>Fuse them with reciprocal rank fusion, which uses ranks rather than incomparable scores.</li>
+<li>Rerank with a cross-encoder and keep the best 5–10.</li>
+</ol>
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/hybrid_search.py">labs/hybrid_search.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""Hybrid retrieval in miniature: BM25 + vector ranking, fused with RRF, then measured.</span>
+
+<span class="sd">The "embedding" is a character-trigram vector so the lab needs no model.</span>
+<span class="sd">Swap embed() for a real embedding model and nothing else changes.</span>
+<span class="sd">"""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
+
+<span class="n">DOCS</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"d1"</span><span class="p">:</span> <span class="s2">"Refunds are issued to the original payment method within five days"</span><span class="p">,</span>
+    <span class="s2">"d2"</span><span class="p">:</span> <span class="s2">"Error E4012 means the access token expired; sign in again"</span><span class="p">,</span>
+    <span class="s2">"d3"</span><span class="p">:</span> <span class="s2">"Reset your password from the account security page"</span><span class="p">,</span>
+    <span class="s2">"d4"</span><span class="p">:</span> <span class="s2">"Cancelled orders are reimbursed automatically"</span><span class="p">,</span>
+    <span class="s2">"d5"</span><span class="p">:</span> <span class="s2">"Error E4013 means the request was rate limited; retry later"</span><span class="p">,</span>
+<span class="p">}</span>
+<span class="c1"># query -&gt; ids a human judged relevant</span>
+<span class="n">GOLDEN</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"E4012"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"d2"</span><span class="p">},</span>
+    <span class="s2">"how do refunds work"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"d1"</span><span class="p">},</span>
+    <span class="s2">"resetting passwords"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"d3"</span><span class="p">},</span>
+    <span class="s2">"reimbursement for a cancelled order"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"d4"</span><span class="p">},</span>
+<span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">words</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[a-z0-9]+"</span><span class="p">,</span> <span class="n">text</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">bm25</span><span class="p">(</span><span class="n">query</span><span class="p">,</span> <span class="n">k1</span><span class="o">=</span><span class="mf">1.2</span><span class="p">,</span> <span class="n">b</span><span class="o">=</span><span class="mf">0.75</span><span class="p">):</span>
+    <span class="n">toks</span> <span class="o">=</span> <span class="p">{</span><span class="n">d</span><span class="p">:</span> <span class="n">words</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">d</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">DOCS</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+    <span class="n">avg</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">len</span><span class="p">,</span> <span class="n">toks</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">toks</span><span class="p">)</span>
+    <span class="n">scores</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">d</span><span class="p">,</span> <span class="n">ts</span> <span class="ow">in</span> <span class="n">toks</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">tf</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">(</span><span class="n">ts</span><span class="p">),</span> <span class="mf">0.0</span>
+        <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">words</span><span class="p">(</span><span class="n">query</span><span class="p">):</span>
+            <span class="n">df</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">q</span> <span class="ow">in</span> <span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">toks</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+            <span class="n">idf</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">toks</span><span class="p">)</span> <span class="o">-</span> <span class="n">df</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">df</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">))</span>
+            <span class="n">s</span> <span class="o">+=</span> <span class="n">idf</span> <span class="o">*</span> <span class="n">tf</span><span class="p">[</span><span class="n">q</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="n">k1</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">tf</span><span class="p">[</span><span class="n">q</span><span class="p">]</span> <span class="o">+</span> <span class="n">k1</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">b</span> <span class="o">+</span> <span class="n">b</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">ts</span><span class="p">)</span> <span class="o">/</span> <span class="n">avg</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">s</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">scores</span><span class="p">[</span><span class="n">d</span><span class="p">]</span> <span class="o">=</span> <span class="n">s</span>
+    <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">scores</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">scores</span><span class="o">.</span><span class="n">get</span><span class="p">,</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">embed</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" </span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">words</span><span class="p">(</span><span class="n">text</span><span class="p">))</span><span class="si">}</span><span class="s2"> "</span>
+    <span class="n">v</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="n">i</span><span class="p">:</span><span class="n">i</span> <span class="o">+</span> <span class="mi">3</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="o">-</span> <span class="mi">2</span><span class="p">))</span>
+    <span class="n">norm</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="nb">sum</span><span class="p">(</span><span class="n">x</span> <span class="o">*</span> <span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">v</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">x</span> <span class="o">/</span> <span class="n">norm</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">v</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">vector</span><span class="p">(</span><span class="n">query</span><span class="p">):</span>
+    <span class="n">q</span> <span class="o">=</span> <span class="n">embed</span><span class="p">(</span><span class="n">query</span><span class="p">)</span>
+    <span class="n">scores</span> <span class="o">=</span> <span class="p">{</span><span class="n">d</span><span class="p">:</span> <span class="nb">sum</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">*</span> <span class="n">x</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">embed</span><span class="p">(</span><span class="n">t</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">())</span> <span class="k">for</span> <span class="n">d</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">DOCS</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+    <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">scores</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">scores</span><span class="o">.</span><span class="n">get</span><span class="p">,</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">rrf</span><span class="p">(</span><span class="o">*</span><span class="n">rankings</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">60</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Fuse by rank, so incomparable BM25 and cosine scores never get added."""</span>
+    <span class="n">scores</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">ranking</span> <span class="ow">in</span> <span class="n">rankings</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">rank</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">ranking</span><span class="p">,</span> <span class="n">start</span><span class="o">=</span><span class="mi">1</span><span class="p">):</span>
+            <span class="n">scores</span><span class="p">[</span><span class="n">d</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span> <span class="o">/</span> <span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="n">rank</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">scores</span><span class="o">.</span><span class="n">most_common</span><span class="p">()]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">evaluate</span><span class="p">(</span><span class="n">search</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">1</span><span class="p">):</span>
+    <span class="n">recall</span> <span class="o">=</span> <span class="n">mrr</span> <span class="o">=</span> <span class="mf">0.0</span>
+    <span class="k">for</span> <span class="n">q</span><span class="p">,</span> <span class="n">relevant</span> <span class="ow">in</span> <span class="n">GOLDEN</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">ranked</span> <span class="o">=</span> <span class="n">search</span><span class="p">(</span><span class="n">q</span><span class="p">)</span>
+        <span class="n">recall</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">ranked</span><span class="p">[:</span><span class="n">k</span><span class="p">])</span> <span class="o">&amp;</span> <span class="n">relevant</span><span class="p">)</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">relevant</span><span class="p">)</span>
+        <span class="n">mrr</span> <span class="o">+=</span> <span class="nb">next</span><span class="p">((</span><span class="mi">1</span> <span class="o">/</span> <span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">ranked</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">relevant</span><span class="p">),</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">recall</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">GOLDEN</span><span class="p">),</span> <span class="n">mrr</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">GOLDEN</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">fn</span> <span class="ow">in</span> <span class="p">[(</span><span class="s2">"bm25"</span><span class="p">,</span> <span class="n">bm25</span><span class="p">),</span> <span class="p">(</span><span class="s2">"vector"</span><span class="p">,</span> <span class="n">vector</span><span class="p">),</span>
+                     <span class="p">(</span><span class="s2">"hybrid"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">q</span><span class="p">:</span> <span class="n">rrf</span><span class="p">(</span><span class="n">bm25</span><span class="p">(</span><span class="n">q</span><span class="p">),</span> <span class="n">vector</span><span class="p">(</span><span class="n">q</span><span class="p">)))]:</span>
+        <span class="n">r</span><span class="p">,</span> <span class="n">m</span> <span class="o">=</span> <span class="n">evaluate</span><span class="p">(</span><span class="n">fn</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">:</span><span class="s2">7</span><span class="si">}</span><span class="s2"> recall@1=</span><span class="si">{</span><span class="n">r</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">  MRR=</span><span class="si">{</span><span class="n">m</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">bm25    recall@1=0.75  MRR=0.75
+vector  recall@1=1.00  MRR=1.00
+hybrid  recall@1=1.00  MRR=1.00
+</pre></div>
+
+<p>BM25 misses "reimbursement" because the document says "reimbursed", a different token. The data is tiny, so treat this as a demonstration of the method and not as evidence that vector search always wins.</p>
+<p><strong>Query rewriting</strong> helps with follow-ups. "What about for students?" needs the previous turn folded in. Split multi-part questions into separate searches.</p>
+<h2 id="generating-a-grounded-answer">Generating a grounded answer</h2>
+<p>Give each passage an ID. Tell the model to answer only from the passages, cite an ID for each claim, and say when the passages do not contain the answer. Then check in code that every cited ID was actually supplied. Checking that the passage <em>supports</em> the claim needs an entailment model or an LLM judge.</p>
+<p>Abstaining is a feature. Decide in advance what happens: ask a clarifying question, show the search results, or hand over to a person.</p>
+<h2 id="measure-each-stage">Measure each stage</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Metric</th>
+<th>Question it answers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Retrieval</td>
+<td>Recall@k</td>
+<td>Did we fetch the evidence at all?</td>
+</tr>
+<tr>
+<td>Ranking</td>
+<td>MRR, nDCG@k</td>
+<td>Is the best evidence near the top?</td>
+</tr>
+<tr>
+<td>Context</td>
+<td>Context precision</td>
+<td>How much of what we sent was useful?</td>
+</tr>
+<tr>
+<td>Answer</td>
+<td>Faithfulness</td>
+<td>Is each claim supported by the passages?</td>
+</tr>
+<tr>
+<td>Answer</td>
+<td>Correctness</td>
+<td>Does it match the reference answer?</td>
+</tr>
+<tr>
+<td>Refusal</td>
+<td>Abstention precision and recall</td>
+<td>Does it decline when it should, and only then?</td>
+</tr>
+</tbody>
+</table>
+<p>Diagnose in order. If the right passage was not retrieved, no prompt will fix the answer. If it was retrieved and ignored, look at ranking, context size and the prompt.</p>
+<h2 id="beyond-the-basic-pattern">Beyond the basic pattern</h2>
+<ul>
+<li><strong>Agentic RAG</strong> lets the model search, read and search again. It suits multi-step questions and costs more time.</li>
+<li><strong>Graph-based retrieval</strong> helps when answers depend on relationships between entities.</li>
+<li><strong>Structured data</strong> is better queried than embedded. Generate a read-only, validated query instead of embedding table rows.</li>
+<li><strong>Policy-heavy content</strong> needs effective dates, regions and precedence rules as metadata. Two versions of a policy will look almost identical to an embedding model.</li>
+</ul>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>Users report hallucinations in a RAG system. Walk me through your response.</summary><p>Collect failing traces and label each by stage: missing from the corpus, not retrieved, ranked too low, ignored by the model, or conflicting sources. Fix the largest group first. Add those cases to the golden set, so the fix is measured and cannot silently regress.</p></details><details class='qa'><summary>How do you enforce document permissions?</summary><p>Filter inside the search query, using groups taken from the user's verified identity. Never rely on the prompt to hide text the model has already seen. Include permissions in cache keys, and test with a user who should see nothing.</p></details><details class='qa'><summary>When would you use a long context instead of RAG?</summary><p>For one bounded set of documents that fits comfortably, is used repeatedly and has no per-user permissions. Prompt caching then makes it economical. Large, changing or access-controlled collections need retrieval.</p></details>
+<h2 id="practice">Practice</h2><p>Write 30 questions about a document set you know, including five it cannot answer. Record recall@10 and faithfulness, change only the chunk size, and measure again.</p>
+</article>
+<button type="button" class="done" data-done="06" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="05-elasticsearch.html">← Elasticsearch and vector search</a><a rel="next" href="07-agents.html">Agents and orchestration →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

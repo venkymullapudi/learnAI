@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inference engineering · learnAI</title>
+<meta name="description" content="Serving engines, continuous batching, KV cache, quantisation, speculative decoding, parallelism and MoE.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html" aria-current=page>Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Inference engineering</h1><p class="lede">Serving engines, continuous batching, KV cache, quantisation, speculative decoding, parallelism and MoE.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#serving">Model-serving platform engineer</a>, <a href="../roles.html#inference">Inference engineering lead</a></p>
+<h2 id="what-a-serving-engine-does">What a serving engine does</h2>
+<p>An engine accepts requests, schedules them onto GPUs, manages KV-cache memory, runs optimised kernels and streams tokens.</p>
+<table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Consider it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>vLLM</td>
+<td>Broad model and hardware support, active community, a sound default</td>
+</tr>
+<tr>
+<td>SGLang</td>
+<td>Heavy prefix reuse, structured output, large MoE deployments</td>
+</tr>
+<tr>
+<td>TensorRT-LLM</td>
+<td>Highest tuning effort on NVIDIA hardware</td>
+</tr>
+<tr>
+<td>Triton Inference Server</td>
+<td>Many model types behind one server</td>
+</tr>
+<tr>
+<td>llama.cpp</td>
+<td>CPU, laptop and edge devices</td>
+</tr>
+<tr>
+<td>ONNX Runtime</td>
+<td>Portable smaller models, embeddings, classifiers</td>
+</tr>
+</tbody>
+</table>
+<p>Ray Serve and KServe sit one level up: they deploy, route and scale engines. NVIDIA Dynamo coordinates distributed engines, including disaggregated serving and cache-aware routing. Benchmark with your own traffic, because rankings change with model, hardware and version.</p>
+<h2 id="continuous-batching">Continuous batching</h2>
+<p>Static batching waits for the longest sequence before starting new work. Continuous batching admits a new request as soon as one finishes.</p>
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/batching_sim.py">labs/batching_sim.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""Static versus continuous batching. One tick = one decode step for the whole batch."""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">static</span><span class="p">(</span><span class="n">jobs</span><span class="p">,</span> <span class="n">slots</span><span class="p">):</span>
+    <span class="n">clock</span><span class="p">,</span> <span class="n">finished</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">jobs</span><span class="p">),</span> <span class="n">slots</span><span class="p">):</span>
+        <span class="n">batch</span> <span class="o">=</span> <span class="n">jobs</span><span class="p">[</span><span class="n">i</span><span class="p">:</span><span class="n">i</span> <span class="o">+</span> <span class="n">slots</span><span class="p">]</span>
+        <span class="n">clock</span> <span class="o">+=</span> <span class="nb">max</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span>                       <span class="c1"># everyone waits for the longest</span>
+        <span class="n">finished</span> <span class="o">+=</span> <span class="p">[</span><span class="n">clock</span><span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">clock</span><span class="p">,</span> <span class="n">finished</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">continuous</span><span class="p">(</span><span class="n">jobs</span><span class="p">,</span> <span class="n">slots</span><span class="p">):</span>
+    <span class="n">clock</span><span class="p">,</span> <span class="n">queue</span><span class="p">,</span> <span class="n">running</span><span class="p">,</span> <span class="n">finished</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="nb">list</span><span class="p">(</span><span class="n">jobs</span><span class="p">),</span> <span class="p">[],</span> <span class="p">[]</span>
+    <span class="k">while</span> <span class="n">queue</span> <span class="ow">or</span> <span class="n">running</span><span class="p">:</span>
+        <span class="k">while</span> <span class="n">queue</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">running</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">slots</span><span class="p">:</span>     <span class="c1"># refill a slot as soon as it frees</span>
+            <span class="n">running</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">queue</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+        <span class="n">clock</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="n">running</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="o">-</span> <span class="mi">1</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">running</span><span class="p">]</span>
+        <span class="n">finished</span> <span class="o">+=</span> <span class="p">[</span><span class="n">clock</span><span class="p">]</span> <span class="o">*</span> <span class="n">running</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">running</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">running</span> <span class="k">if</span> <span class="n">r</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">clock</span><span class="p">,</span> <span class="n">finished</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">random</span><span class="o">.</span><span class="n">seed</span><span class="p">(</span><span class="mi">7</span><span class="p">)</span>
+    <span class="n">jobs</span> <span class="o">=</span> <span class="p">[</span><span class="n">random</span><span class="o">.</span><span class="n">choice</span><span class="p">([</span><span class="mi">20</span><span class="p">,</span> <span class="mi">40</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">400</span><span class="p">])</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">64</span><span class="p">)]</span>   <span class="c1"># output lengths</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">fn</span> <span class="ow">in</span> <span class="p">[(</span><span class="s2">"static"</span><span class="p">,</span> <span class="n">static</span><span class="p">),</span> <span class="p">(</span><span class="s2">"continuous"</span><span class="p">,</span> <span class="n">continuous</span><span class="p">)]:</span>
+        <span class="n">total</span><span class="p">,</span> <span class="n">done</span> <span class="o">=</span> <span class="n">fn</span><span class="p">(</span><span class="n">jobs</span><span class="p">,</span> <span class="n">slots</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">:</span><span class="s2">11</span><span class="si">}</span><span class="s2"> ticks=</span><span class="si">{</span><span class="n">total</span><span class="si">:</span><span class="s2">5</span><span class="si">}</span><span class="s2">  tokens/tick=</span><span class="si">{</span><span class="nb">sum</span><span class="p">(</span><span class="n">jobs</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">total</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span>
+              <span class="sa">f</span><span class="s2">"  mean completion=</span><span class="si">{</span><span class="nb">sum</span><span class="p">(</span><span class="n">done</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">done</span><span class="p">)</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">static      ticks= 3200  tokens/tick=2.42  mean completion=1800
+continuous  ticks= 1180  tokens/tick=6.58  mean completion=406
+</pre></div>
+
+<p>With widely varying output lengths, continuous batching does the same work in about a third of the time in this simulation. A long prefill can still stall everyone's decode, so engines use <strong>chunked prefill</strong> to mix pieces of a long prompt with ongoing decode steps.</p>
+<h2 id="managing-the-kv-cache">Managing the KV cache</h2>
+<p>Size per token is <code>2 × layers × KV heads × head dimension × bytes</code>. <strong>Paged</strong> allocation stores the cache in small blocks, so memory is not reserved for the maximum length.</p>
+<p><strong>Prefix caching</strong> reuses blocks when prompts begin identically. To benefit:</p>
+<ul>
+<li>put stable content first (system prompt, tools, documents) and variable content last</li>
+<li>keep timestamps and request IDs out of the prefix</li>
+<li>route requests with the same prefix to the same replica</li>
+</ul>
+<p>When blocks run out, the engine <strong>preempts</strong> a request and later recomputes or restores it. Frequent preemption shows up as latency spikes. Lower concurrency, shorten the maximum length or add memory.</p>
+<h2 id="quantisation">Quantisation</h2>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FP8</td>
+<td>Good default on GPUs with native support, usually a small quality change</td>
+</tr>
+<tr>
+<td>INT8</td>
+<td>Widely supported. Activations may need calibration</td>
+</tr>
+<tr>
+<td>AWQ, GPTQ (4-bit weights)</td>
+<td>Large memory saving. Test quality on your tasks</td>
+</tr>
+<tr>
+<td>KV-cache quantisation</td>
+<td>More concurrency. Test long contexts in particular</td>
+</tr>
+</tbody>
+</table>
+<p>Smaller weights reduce the bytes read for each decode step, which is why quantisation often improves speed as well as capacity. Evaluate on your own tasks: general benchmarks can hide losses in code, arithmetic or less common languages.</p>
+<h2 id="speculative-decoding">Speculative decoding</h2>
+<p>A cheap draft proposes several tokens. The target model checks them in one pass and accepts the matching prefix. With the standard acceptance rule, the output distribution is unchanged. It helps most when text is predictable and load is low. At high load, rejected drafts waste compute that batching would have used.</p>
+<h2 id="splitting-a-model-across-gpus">Splitting a model across GPUs</h2>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Splits</th>
+<th>Use when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tensor parallel</td>
+<td>Each layer's matrices</td>
+<td>The model does not fit one GPU, within a fast interconnect</td>
+</tr>
+<tr>
+<td>Pipeline parallel</td>
+<td>Groups of layers</td>
+<td>The model must span nodes</td>
+</tr>
+<tr>
+<td>Data parallel</td>
+<td>Whole replicas</td>
+<td>It fits, and you need throughput</td>
+</tr>
+<tr>
+<td>Expert parallel</td>
+<td>MoE experts</td>
+<td>Large MoE models</td>
+</tr>
+</tbody>
+</table>
+<p>Use the fewest GPUs that hold the model and enough cache. Then add replicas. Tensor parallelism synchronises every layer, so scaling it across slow links is costly.</p>
+<h3 id="large-moe-models">Large MoE models</h3>
+<p>Experts are spread across GPUs, and tokens travel to the experts they need, which makes the network part of the model. A common design combines expert parallelism with <strong>data-parallel attention</strong>: each rank keeps its own requests and KV cache, and only expert work is exchanged. Popular experts create hot spots, so engines can replicate and rebalance them. All ranks step together, so one idle or slow rank holds back the rest.</p>
+<h3 id="disaggregated-prefill-and-decode">Disaggregated prefill and decode</h3>
+<p>Separate pools let each phase use suitable settings and stop long prompts from disturbing decode. The KV cache must then move between machines over a fast network, which adds latency and another way to fail. It is worth testing when prompts are long, load is high and both latency targets are strict. At small scale, chunked prefill on ordinary replicas is simpler and often as good.</p>
+<h2 id="a-vllm-starting-point">A vLLM starting point</h2>
+<div class="codehilite"><pre><span></span><code>vllm<span class="w"> </span>serve<span class="w"> </span><span class="s2">"</span><span class="nv">$MODEL_PATH</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--served-model-name<span class="w"> </span>assistant-v3<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--tensor-parallel-size<span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--max-model-len<span class="w"> </span><span class="m">16384</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--gpu-memory-utilization<span class="w"> </span><span class="m">0</span>.90<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--max-num-seqs<span class="w"> </span><span class="m">128</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--enable-prefix-caching
+</code></pre></div>
+
+<p>Raise <code>--max-num-seqs</code> until time between tokens approaches its limit. Set <code>--max-model-len</code> from real traffic and not the model's maximum. Pin the engine version, and rerun benchmarks after each upgrade.</p>
+<h2 id="benchmark-honestly">Benchmark honestly</h2>
+<p>Report TTFT, time between tokens, throughput and <strong>goodput</strong>: the request rate that meets every latency target. Use the real distribution of prompt and output lengths and realistic prefix sharing. Send requests at a fixed <em>arrival rate</em>. A closed loop, which waits for a reply before sending more, hides queueing.</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>Time to first token is high, but time between tokens is fine. What do you try?</summary><p>Split TTFT into queue time and prefill time. For queueing, add replicas or limit admission. For prefill, shorten prompts, improve the prefix-cache hit rate and route by prefix. If long prompts are blocking short ones, enable chunked prefill or separate them.</p></details><details class='qa'><summary>When is quantisation the wrong choice?</summary><p>When evaluation shows a loss on a task that matters, when the hardware lacks fast kernels for the format, or when memory is not the constraint. It should be judged against a target, not applied by default.</p></details><details class='qa'><summary>How do you upgrade a model in production?</summary><p>Treat model, tokenizer, chat template, engine version and flags as one immutable release. Run quality and performance gates, warm the replicas, shadow, then canary with automatic rollback. Keep the old replicas until the new release has survived peak load.</p></details>
+<h2 id="practice">Practice</h2><p>Serve a small model. Plot latency against request rate, and find the point where goodput falls. Then share a long system prompt across requests and repeat.</p>
+</article>
+<button type="button" class="done" data-done="13" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="12-adaptation.html">← Prompting, fine-tuning and distillation</a><a rel="next" href="14-gpu.html">GPUs, CUDA and capacity planning →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

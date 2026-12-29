@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How LLMs work · learnAI</title>
+<meta name="description" content="Tokens, attention, prefill and decode, sampling and embeddings: the model knowledge every other lesson relies on.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html" aria-current=page>How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>How LLMs work</h1><p class="lede">Tokens, attention, prefill and decode, sampling and embeddings: the model knowledge every other lesson relies on.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#serving">Model-serving platform engineer</a>, <a href="../roles.html#inference">Inference engineering lead</a></p>
+<h2 id="from-text-to-next-token">From text to next token</h2>
+<p>An LLM is a function that takes a sequence of tokens and returns a probability for every possible next token. Generation repeats that call, adding one token each time.</p>
+<ol>
+<li><strong>Tokenise.</strong> Text becomes integer IDs for subword pieces. English averages roughly four characters per token. Code and many non-Latin scripts use more tokens for the same amount of text, which raises cost and latency.</li>
+<li><strong>Embed.</strong> Each ID becomes a vector. Position is usually encoded by rotating the query and key vectors (RoPE).</li>
+<li><strong>Transform.</strong> Dozens of layers each apply attention, then a feed-forward network. Residual connections and normalisation keep training stable.</li>
+<li><strong>Project.</strong> The last vector becomes one score (logit) per vocabulary entry.</li>
+<li><strong>Sample.</strong> A rule picks the next token.</li>
+</ol>
+<h2 id="attention">Attention</h2>
+<p>Each token produces a query, a key and a value. A token's query is compared with the keys of all earlier tokens, and the resulting weights mix their values:</p>
+<div class="codehilite"><pre><span></span><code>Attention(Q, K, V) = softmax(Q Kᵀ / √d) V
+</code></pre></div>
+
+<p>Dividing by √d stops the dot products from growing with dimension and saturating the softmax. A causal mask hides later tokens.</p>
+<p>Multi-head attention runs several of these in parallel. Because keys and values must be stored for every past token, modern models reduce how many they keep:</p>
+<table>
+<thead>
+<tr>
+<th>Variant</th>
+<th>Key/value heads</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Multi-head (MHA)</td>
+<td>One per query head</td>
+<td>Largest cache</td>
+</tr>
+<tr>
+<td>Grouped-query (GQA)</td>
+<td>One per group of query heads</td>
+<td>Much smaller cache, little quality loss</td>
+</tr>
+<tr>
+<td>Multi-query (MQA)</td>
+<td>One in total</td>
+<td>Smallest cache, more quality risk</td>
+</tr>
+<tr>
+<td>Latent (MLA)</td>
+<td>Compressed representation</td>
+<td>Small cache, more computation</td>
+</tr>
+</tbody>
+</table>
+<h2 id="prefill-and-decode">Prefill and decode</h2>
+<p>Inference has two phases with opposite hardware profiles. Most serving decisions follow from this table.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Prefill</th>
+<th>Decode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Work</td>
+<td>Process the whole prompt in parallel</td>
+<td>Generate one token per sequence per step</td>
+</tr>
+<tr>
+<td>Usually limited by</td>
+<td>Compute</td>
+<td>Memory bandwidth</td>
+</tr>
+<tr>
+<td>User sees</td>
+<td>Time to first token (TTFT)</td>
+<td>Time between tokens (TPOT or ITL)</td>
+</tr>
+<tr>
+<td>Helped by</td>
+<td>Prefix caching, shorter prompts</td>
+<td>Batching, quantisation, speculative decoding</td>
+</tr>
+</tbody>
+</table>
+<p>The <strong>KV cache</strong> stores keys and values so decode does not recompute them. It turns a compute problem into a memory problem: it grows with every token of every active request.</p>
+<h2 id="dense-and-mixture-of-experts-models">Dense and mixture-of-experts models</h2>
+<p>A dense model uses all its weights for every token. A mixture-of-experts (MoE) model routes each token to a few experts in each layer. It needs memory for all the experts but compute for only the active ones. That makes it cheap per token at high load, and awkward to place across GPUs.</p>
+<h2 id="sampling">Sampling</h2>
+<ul>
+<li><strong>Temperature</strong> divides the logits. Lower values concentrate probability on the likeliest tokens.</li>
+<li><strong>Top-p</strong> samples from the smallest set of tokens whose probabilities reach p. <strong>Top-k</strong> keeps the k likeliest.</li>
+<li><strong>Constrained decoding</strong> masks tokens that would break a grammar or JSON schema. It guarantees the shape of the output, not that the values are true.</li>
+</ul>
+<p>Temperature 0 does not guarantee identical output. Batch composition changes the order of floating-point operations, and MoE routing or a different kernel can tip a near-tie. Design for bounded variation: validate outputs, record inputs and versions, and keep decisions that must be exact in ordinary code.</p>
+<h2 id="embeddings-and-rerankers">Embeddings and rerankers</h2>
+<p>An <strong>embedding model</strong> (bi-encoder) maps text to one vector, so similar meanings land close together. Documents are embedded once and searched quickly. A <strong>reranker</strong> (cross-encoder) reads the query and a document together. It is more accurate and far slower, so it only sees a short list.</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>Why does output usually cost more than input per token?</summary><p>Input tokens are processed in parallel during prefill, which uses the GPU's compute efficiently. Output tokens are produced one step at a time, and each step must read the weights and KV cache from memory. The hardware does less useful work per second.</p></details><details class='qa'><summary>A long prompt makes the first token slow, but later tokens arrive at normal speed. Why?</summary><p>Prefill time grows with prompt length and sets TTFT. After that, each decode step handles one new token. A longer cache adds some work per step, but far less than the prefill did.</p></details><details class='qa'><summary>Does a larger context window remove the need for retrieval?</summary><p>No. Long contexts cost more, respond more slowly, and models can miss details buried in them. Retrieval also provides access control, freshness and citations.</p></details>
+<h2 id="practice">Practice</h2><p>Take a prompt you use often. Count its tokens in English, in code and in one other language. Work out how the cost changes at one million requests a day.</p>
+</article>
+<button type="button" class="done" data-done="01" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><span></span><a rel="next" href="02-python-services.html">Python services, APIs and SDKs →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

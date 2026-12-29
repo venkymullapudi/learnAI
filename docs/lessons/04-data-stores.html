@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL, NoSQL and data modelling · learnAI</title>
+<meta name="description" content="Schema design, indexes, query plans and choosing a store for high-volume writes and low-latency reads.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html" aria-current=page>SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>SQL, NoSQL and data modelling</h1><p class="lede">Schema design, indexes, query plans and choosing a store for high-volume writes and low-latency reads.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#applied">Applied AI engineer</a>, <a href="../roles.html#staff">Staff AI engineer</a></p>
+<h2 id="choose-by-access-pattern">Choose by access pattern</h2>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Strong at</th>
+<th>Watch for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL, MySQL, Oracle</td>
+<td>Transactions, joins, constraints</td>
+<td>Scaling writes past one primary</td>
+</tr>
+<tr>
+<td>Cassandra</td>
+<td>High write volume, multi-region</td>
+<td>Queries must match the partition key</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>Documents read and written whole</td>
+<td>Unbounded arrays, duplicated data</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Sub-millisecond reads, counters, locks</td>
+<td>Memory cost, persistence settings</td>
+</tr>
+<tr>
+<td>Snowflake and other warehouses</td>
+<td>Scans over large history</td>
+<td>Point lookups and frequent small writes</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>Text search and aggregations</td>
+<td>Using it as the source of truth</td>
+</tr>
+</tbody>
+</table>
+<p>A relational database is a good default. Add another store when you can name the query that the first one cannot serve.</p>
+<h2 id="relational-essentials">Relational essentials</h2>
+<p><strong>Normalise first</strong>, then duplicate data only for a measured read problem. Put rules in constraints: a unique index prevents duplicates even when two requests race, and an application check does not.</p>
+<p><strong>Indexes</strong> speed up reads and slow down writes. In a composite B-tree index, put equality columns first and the range or sort column after them.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">CREATE</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">feedback</span><span class="w"> </span><span class="p">(</span>
+<span class="w">  </span><span class="n">id</span><span class="w">          </span><span class="nb">BIGINT</span><span class="w"> </span><span class="k">GENERATED</span><span class="w"> </span><span class="n">ALWAYS</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="k">IDENTITY</span><span class="w"> </span><span class="k">PRIMARY</span><span class="w"> </span><span class="k">KEY</span><span class="p">,</span>
+<span class="w">  </span><span class="n">tenant_id</span><span class="w">   </span><span class="nb">BIGINT</span><span class="w">      </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span>
+<span class="w">  </span><span class="n">trace_id</span><span class="w">    </span><span class="nb">TEXT</span><span class="w">        </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span>
+<span class="w">  </span><span class="n">rating</span><span class="w">      </span><span class="nb">SMALLINT</span><span class="w">    </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">CHECK</span><span class="w"> </span><span class="p">(</span><span class="n">rating</span><span class="w"> </span><span class="k">IN</span><span class="w"> </span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)),</span>
+<span class="w">  </span><span class="n">created_at</span><span class="w">  </span><span class="n">TIMESTAMPTZ</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="n">now</span><span class="p">(),</span>
+<span class="w">  </span><span class="k">UNIQUE</span><span class="w"> </span><span class="p">(</span><span class="n">tenant_id</span><span class="p">,</span><span class="w"> </span><span class="n">trace_id</span><span class="p">)</span>
+<span class="p">);</span>
+
+<span class="c1">-- Serves: one tenant's most recent feedback</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="n">feedback_recent</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">feedback</span><span class="w"> </span><span class="p">(</span><span class="n">tenant_id</span><span class="p">,</span><span class="w"> </span><span class="n">created_at</span><span class="w"> </span><span class="k">DESC</span><span class="p">);</span>
+
+<span class="k">EXPLAIN</span><span class="w"> </span><span class="p">(</span><span class="k">ANALYZE</span><span class="p">,</span><span class="w"> </span><span class="n">BUFFERS</span><span class="p">)</span>
+<span class="k">SELECT</span><span class="w"> </span><span class="n">trace_id</span><span class="p">,</span><span class="w"> </span><span class="n">rating</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">feedback</span>
+<span class="k">WHERE</span><span class="w"> </span><span class="n">tenant_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">42</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">created_at</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">now</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nb">interval</span><span class="w"> </span><span class="s1">'7 days'</span>
+<span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">created_at</span><span class="w"> </span><span class="k">DESC</span>
+<span class="k">LIMIT</span><span class="w"> </span><span class="mi">50</span><span class="p">;</span>
+</code></pre></div>
+
+<p>Read a plan by comparing estimated rows with actual rows. A large gap means stale statistics or correlated columns, and leads to a poor join choice. Then look for sequential scans that return few rows, and sorts that spill to disk.</p>
+<p><strong>Isolation levels</strong> decide which anomalies are possible. PostgreSQL defaults to read committed, which allows a read-then-write race. Use <code>SELECT ... FOR UPDATE</code>, an atomic <code>UPDATE</code>, a version column, or serializable isolation with retries.</p>
+<h2 id="modelling-for-cassandra">Modelling for Cassandra</h2>
+<p>Start with the query and design one table for each. The partition key decides which nodes hold the row. The clustering key decides order inside the partition.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">CREATE</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">events_by_device</span><span class="w"> </span><span class="p">(</span>
+<span class="w">  </span><span class="n">device_id</span><span class="w">  </span><span class="nb">text</span><span class="p">,</span>
+<span class="w">  </span><span class="k">day</span><span class="w">        </span><span class="nb">date</span><span class="p">,</span>
+<span class="w">  </span><span class="n">ts</span><span class="w">         </span><span class="k">timestamp</span><span class="p">,</span>
+<span class="w">  </span><span class="n">event_id</span><span class="w">   </span><span class="n">uuid</span><span class="p">,</span>
+<span class="w">  </span><span class="n">payload</span><span class="w">    </span><span class="nb">text</span><span class="p">,</span>
+<span class="w">  </span><span class="k">PRIMARY</span><span class="w"> </span><span class="k">KEY</span><span class="w"> </span><span class="p">((</span><span class="n">device_id</span><span class="p">,</span><span class="w"> </span><span class="k">day</span><span class="p">),</span><span class="w"> </span><span class="n">ts</span><span class="p">,</span><span class="w"> </span><span class="n">event_id</span><span class="p">)</span>
+<span class="p">)</span><span class="w"> </span><span class="k">WITH</span><span class="w"> </span><span class="n">CLUSTERING</span><span class="w"> </span><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="p">(</span><span class="n">ts</span><span class="w"> </span><span class="k">DESC</span><span class="p">,</span><span class="w"> </span><span class="n">event_id</span><span class="w"> </span><span class="k">ASC</span><span class="p">);</span>
+</code></pre></div>
+
+<p>Adding <code>day</code> to the partition key stops a busy device's partition from growing forever. With replication factor 3, reading and writing at <code>QUORUM</code> means the two sets overlap, so a read sees the latest acknowledged write.</p>
+<h2 id="ingesting-high-volume">Ingesting high volume</h2>
+<ol>
+<li>Accept events, validate the schema and append to a log such as Kafka.</li>
+<li>Write in batches, using an upsert with a natural key so replays are safe.</li>
+<li>Partition large tables by time. Dropping an old partition is far cheaper than deleting rows.</li>
+<li>Keep raw events, so derived tables can be rebuilt after a bug.</li>
+</ol>
+<p>Schema changes on a live system follow <em>expand, migrate, contract</em>: add the new column, write both, backfill in batches, switch reads, then remove the old column.</p>
+<h2 id="multi-tenancy">Multi-tenancy</h2>
+<p>Put <code>tenant_id</code> in every key and index. Enforce it below the application where you can, for example with PostgreSQL row-level security. A forgotten <code>WHERE</code> clause should return nothing, not another customer's data.</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>A query is fast in testing and slow in production. How do you investigate?</summary><p>Run <code>EXPLAIN (ANALYZE, BUFFERS)</code> with production-like parameters. Compare estimates with actual rows, and check for data skew: one large tenant may need a different plan. Also check lock waits, cache hit rate and connection-pool saturation, because the query itself may not be the problem.</p></details><details class='qa'><summary>How would you store chat history for millions of users?</summary><p>The main query is "latest messages in one conversation". Partition by conversation and order by time. Cap or bucket very long conversations, set a retention period, and make deletion by user possible from the start, because privacy requests need it.</p></details>
+<h2 id="practice">Practice</h2><p>Load a million rows into the feedback table. Compare the plan with and without the index. Then reverse the index columns and explain the change.</p>
+</article>
+<button type="button" class="done" data-done="04" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="03-distributed-systems.html">← Distributed systems and durable workflows</a><a rel="next" href="05-elasticsearch.html">Elasticsearch and vector search →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

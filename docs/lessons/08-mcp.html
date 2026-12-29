@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model Context Protocol · learnAI</title>
+<meta name="description" content="Exposing tools and data to agents through MCP, with schemas, permissions and error contracts.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html" aria-current=page>Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Model Context Protocol</h1><p class="lede">Exposing tools and data to agents through MCP, with schemas, permissions and error contracts.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#platform">AI platform engineer</a>, <a href="../roles.html#applied">Applied AI engineer</a></p>
+<h2 id="what-mcp-solves">What MCP solves</h2>
+<p>Without a standard, every application needs its own connector to every system. The Model Context Protocol defines one interface based on JSON-RPC, so a tool written once works in any compatible client.</p>
+<ul>
+<li>A <strong>host</strong> is the AI application. It runs one <strong>client</strong> per connection to a <strong>server</strong>.</li>
+<li>Servers offer <strong>tools</strong> (actions the model can call), <strong>resources</strong> (data the application can read) and <strong>prompts</strong> (templates a user can pick).</li>
+<li>Transports are <strong>stdio</strong> for local processes and <strong>Streamable HTTP</strong> for remote servers. The older HTTP+SSE transport is deprecated.</li>
+</ul>
+<h2 id="the-stateless-revision">The stateless revision</h2>
+<p>The <a href="https://modelcontextprotocol.io/specification/2026-07-28/changelog">2026-07-28 revision</a> changed the protocol substantially. Many tutorials still describe the older design.</p>
+<table>
+<thead>
+<tr>
+<th>Before</th>
+<th>From 2026-07-28</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>initialize</code> handshake</td>
+<td>Each request carries its protocol version and client capabilities in <code>_meta</code></td>
+</tr>
+<tr>
+<td><code>Mcp-Session-Id</code> header</td>
+<td>No protocol sessions. The server returns an explicit handle, passed back as a tool argument</td>
+</tr>
+<tr>
+<td>Server sends requests to the client</td>
+<td>Server returns <code>input_required</code>, and the client retries with the answers</td>
+</tr>
+<tr>
+<td>Resume a stream with <code>Last-Event-ID</code></td>
+<td>Removed. Send a new request</td>
+</tr>
+<tr>
+<td>Cancel with a notification over HTTP</td>
+<td>Closing the response stream cancels the request</td>
+</tr>
+<tr>
+<td>Roots, sampling and logging features</td>
+<td>Deprecated</td>
+</tr>
+</tbody>
+</table>
+<p>Servers must also implement <code>server/discover</code>, and list results carry a freshness hint (<code>ttlMs</code>) and a cache scope. The practical result is that any replica behind an ordinary load balancer can serve any request. Check which revision your SDK and clients support before you rely on these features.</p>
+<h2 id="a-tool-contract">A tool contract</h2>
+<div class="codehilite"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"search_incidents"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Find past incidents by symptom. Read-only. Use before proposing a fix. Returns at most 10 summaries; call get_incident for details."</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"inputSchema"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"symptom"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="p">,</span><span class="w"> </span><span class="nt">"minLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">"maxLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">200</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"service"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="p">,</span><span class="w"> </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Exact service name, if known"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"limit"</span><span class="p">:</span><span class="w">   </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"integer"</span><span class="p">,</span><span class="w"> </span><span class="nt">"minimum"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"maximum"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="mi">5</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"symptom"</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"additionalProperties"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"annotations"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"readOnlyHint"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>Annotations are hints from the server. A client must not treat them as a security control when it does not trust the server.</p>
+<h3 id="two-kinds-of-error">Two kinds of error</h3>
+<ul>
+<li>A <strong>protocol error</strong> means the request itself was wrong, such as an unknown method.</li>
+<li>A <strong>tool error</strong> is a normal result with <code>isError: true</code>. The model sees it, so explain what to do next: "Service <code>paymnts</code> not found. Closest match: <code>payments</code>."</li>
+</ul>
+<p>Never put stack traces, credentials or internal hostnames in either.</p>
+<h2 id="permissions">Permissions</h2>
+<p>Remote servers use OAuth. The server validates that each token was issued <em>for it</em> (the audience), and checks scopes for each tool.</p>
+<ul>
+<li><strong>Never pass the client's token through</strong> to a downstream API. Exchange it for a new one with the right audience.</li>
+<li>Act as the user, with the user's permissions, rather than through one powerful service account.</li>
+<li>Grant read scopes first and request more only when an action needs them.</li>
+<li>Log who called which tool, with which arguments, and what was decided.</li>
+</ul>
+<h2 id="risks-specific-to-tool-servers">Risks specific to tool servers</h2>
+<ul>
+<li><strong>Tool poisoning</strong>: a description contains hidden instructions. Review and pin third-party servers, and alert when a definition changes.</li>
+<li><strong>Injection through results</strong>: a fetched page tells the model to act. Treat results as data, and require approval for consequential actions.</li>
+<li><strong>Name collisions</strong>: two servers offer <code>search</code>. Prefix names by server.</li>
+<li><strong>Too many tools</strong>: definitions fill the context and selection gets worse. Load tools on demand.</li>
+</ul>
+<h2 id="mcp-and-a2a">MCP and A2A</h2>
+<p>MCP connects an agent to tools and data. <strong>A2A</strong> (Agent2Agent) lets independent agents discover each other and exchange tasks. If the remote side is a function with a schema, use MCP. If it is an autonomous agent with its own long-running task state, consider A2A.</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>How is an MCP tool different from a REST endpoint?</summary><p>The caller is a model choosing from descriptions, so naming, constraints and corrective errors matter more. Results should be compact because they consume context. The security model also differs: arguments may have been influenced by untrusted text, so the server must authorise every call independently.</p></details><details class='qa'><summary>How would you expose a large internal API through MCP?</summary><p>I would not mirror it. I would find the five or ten tasks people need, build a tool for each, separate reads from writes, and evaluate whether agents choose the right tool on realistic requests.</p></details>
+<h2 id="practice">Practice</h2><p>Write a server with one read tool and one write tool. Give a colleague only the tool descriptions and ask what each does. Rewrite until they are right.</p>
+</article>
+<button type="button" class="done" data-done="08" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="07-agents.html">← Agents and orchestration</a><a rel="next" href="09-evaluation.html">Evaluating AI systems →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

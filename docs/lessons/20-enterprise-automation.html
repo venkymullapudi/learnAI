@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enterprise automation and AIOps · learnAI</title>
+<meta name="description" content="Finding use cases worth automating, safe remediation, digital workplace platforms and proving business value.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html" aria-current=page>Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Enterprise automation and AIOps</h1><p class="lede">Finding use cases worth automating, safe remediation, digital workplace platforms and proving business value.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#automation">AI and automation leader</a></p>
+<h2 id="choose-work-worth-automating">Choose work worth automating</h2>
+<p>Score each candidate on volume, time per case, how clear the correct answer is, how easily an error is noticed and undone, and whether data and APIs exist. Start where volume is high and mistakes are cheap.</p>
+<p>Match the tool to the task:</p>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Best tool</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed steps, structured input</td>
+<td>Script or workflow</td>
+</tr>
+<tr>
+<td>Prediction from numeric history</td>
+<td>Classical machine learning</td>
+</tr>
+<tr>
+<td>Unstructured text, clear outcome</td>
+<td>One LLM call inside a workflow</td>
+</tr>
+<tr>
+<td>Open-ended investigation</td>
+<td>Agent with read-only tools</td>
+</tr>
+</tbody>
+</table>
+<p>Much "AI" demand is met by an API call and a schedule. Saying so builds trust.</p>
+<h2 id="digital-workplace-platforms">Digital workplace platforms</h2>
+<p>Virtual desktops and managed endpoints produce large amounts of repetitive support work. In <strong>virtual desktop infrastructure</strong>, a broker assigns users to session hosts, profiles follow the user, and images define what is installed. Common problems have measurable signals:</p>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Useful signals</th>
+<th>Possible automation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Slow logon</td>
+<td>Duration of each logon phase, profile size</td>
+<td>Find the slow phase, clean the profile</td>
+</tr>
+<tr>
+<td>Poor session quality</td>
+<td>Round-trip time, CPU wait, packet loss</td>
+<td>Move the session, advise on the network</td>
+</tr>
+<tr>
+<td>Capacity shortage</td>
+<td>Active sessions, time of day</td>
+<td>Scheduled and predictive host scaling</td>
+</tr>
+<tr>
+<td>Failing endpoint</td>
+<td>Crashes, disk health, patch level</td>
+<td>Proactive repair or replacement</td>
+</tr>
+</tbody>
+</table>
+<h2 id="aiops-in-four-levels">AIOps in four levels</h2>
+<ol>
+<li><strong>Collect</strong> telemetry with consistent names, owners and dependencies. Everything else depends on this.</li>
+<li><strong>Correlate</strong> related alerts into one incident using time and topology.</li>
+<li><strong>Assist</strong> by summarising evidence, finding similar incidents and suggesting a runbook.</li>
+<li><strong>Remediate</strong> automatically, for known problems with safe fixes.</li>
+</ol>
+<h3 id="safe-remediation">Safe remediation</h3>
+<p>A remediation should check preconditions, act on a small scope, verify the result and stop if it did not help. Set limits, such as at most 5% of hosts per hour, so a faulty rule cannot restart everything.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">remediate</span><span class="p">(</span><span class="n">host</span><span class="p">,</span> <span class="n">checks</span><span class="p">,</span> <span class="n">fix</span><span class="p">,</span> <span class="n">budget</span><span class="p">):</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">budget</span><span class="o">.</span><span class="n">allow</span><span class="p">(</span><span class="n">host</span><span class="p">):</span>                 <span class="c1"># rate and blast-radius limit</span>
+        <span class="k">return</span> <span class="s2">"escalate: budget reached"</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">checks</span><span class="o">.</span><span class="n">still_failing</span><span class="p">(</span><span class="n">host</span><span class="p">):</span>         <span class="c1"># the alert may be stale</span>
+        <span class="k">return</span> <span class="s2">"skipped: recovered"</span>
+    <span class="k">if</span> <span class="n">checks</span><span class="o">.</span><span class="n">active_sessions</span><span class="p">(</span><span class="n">host</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"deferred: users connected"</span>
+    <span class="n">fix</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">host</span><span class="p">)</span>                            <span class="c1"># idempotent, and logged with a change record</span>
+    <span class="k">return</span> <span class="s2">"fixed"</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">checks</span><span class="o">.</span><span class="n">still_failing</span><span class="p">(</span><span class="n">host</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"escalate: fix did not help"</span>
+</code></pre></div>
+
+<p>Move from <em>suggest</em>, to <em>act with approval</em>, to <em>act alone</em>. Promote each runbook separately, based on its record.</p>
+<p>For scripting, use Python for services and integrations and PowerShell for Windows and Microsoft administration. In both, prefer desired-state operations that are safe to repeat, use managed identities instead of stored passwords, and support a dry run.</p>
+<h2 id="copilots-and-assistants">Copilots and assistants</h2>
+<p>Buy general assistants, and build where your own data or process makes the difference. Before enabling a copilot over company documents, fix <strong>oversharing</strong>: it will find every file a user can technically open. Low-code agents need owners, environments and data policies, or they multiply without control.</p>
+<h2 id="predictive-analytics">Predictive analytics</h2>
+<p>Start with a simple baseline such as last week's value, and require a model to beat it. For rare failures, accuracy is misleading: if 1% of devices fail, predicting "no failure" scores 99%. Use precision and recall, and choose the threshold by comparing the cost of a missed failure with that of a needless repair.</p>
+<h2 id="prove-value">Prove value</h2>
+<div class="codehilite"><pre><span></span><code>net value = (hours saved × realistic share reused × hourly cost)
+          + losses avoided − build − run − support − change management
+</code></pre></div>
+
+<p>Record a baseline before launch and use a comparison group where you can. Separate cash savings from time returned to people, since finance will. Report adoption and quality beside savings, and retire what is not used.</p>
+<h2 id="leading-the-programme">Leading the programme</h2>
+<ul>
+<li>Keep a portfolio: a few quick wins, a few strategic bets and shared platform work.</li>
+<li>Fund in stages, with evidence required for the next stage.</li>
+<li>Give reusable parts an owner: connectors, identity, evaluation, monitoring.</li>
+<li>Involve the people who do the work. They know the exceptions and will decide whether it is used.</li>
+<li>For executives, lead with the decision you need, then outcome, risk and cost. Put architecture in the appendix.</li>
+</ul>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>How do you prioritise twenty AI ideas?</summary><p>Score value, feasibility and risk with the business owners. Remove those without data, an owner or a measurable outcome. Pick two or three with different risk profiles and set stop conditions. I would share the scoring openly, so that a "no" is understood.</p></details><details class='qa'><summary>An automated fix made an outage worse. What changes?</summary><p>First stop the automation. Then add what was missing: a limit on scope, a precondition, or verification between batches. Return that runbook to approval mode until it earns its autonomy back. Review similar runbooks for the same gap.</p></details>
+<h2 id="practice">Practice</h2><p>Take one repetitive task you know. Measure ten real cases, write the precondition and verification checks, and estimate net value with a pessimistic adoption rate.</p>
+</article>
+<button type="button" class="done" data-done="20" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="19-governance.html">← AI governance and lifecycle control</a><a rel="next" href="21-leadership.html">Technical leadership →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

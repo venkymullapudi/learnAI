@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompting, fine-tuning and distillation · learnAI</title>
+<meta name="description" content="Choosing between prompts, retrieval, LoRA and distillation, and proving that the change was worth it.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html" aria-current=page>Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Prompting, fine-tuning and distillation</h1><p class="lede">Choosing between prompts, retrieval, LoRA and distillation, and proving that the change was worth it.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#conversational">Conversational AI lead</a></p>
+<h2 id="choose-the-smallest-intervention">Choose the smallest intervention</h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Try first</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Instructions misunderstood</td>
+<td>Clearer prompt and a few examples</td>
+</tr>
+<tr>
+<td>Missing or changing facts</td>
+<td>Retrieval</td>
+</tr>
+<tr>
+<td>Wrong output shape</td>
+<td>Constrained decoding</td>
+</tr>
+<tr>
+<td>Consistent style, format or a narrow skill</td>
+<td>Fine-tuning</td>
+</tr>
+<tr>
+<td>Good quality but too slow or expensive</td>
+<td>Distil to a smaller model</td>
+</tr>
+<tr>
+<td>Unfamiliar language or domain</td>
+<td>Continued pre-training, then fine-tuning</td>
+</tr>
+</tbody>
+</table>
+<p>Fine-tuning teaches behaviour better than it teaches facts. A fact learned that way cannot be cited, permission-checked or easily corrected.</p>
+<h2 id="prompts-as-code">Prompts as code</h2>
+<p>Store prompts in version control with an owner, an evaluation and a rollback path. Structure them: role and goal, rules, tools, examples, then variable input. Placing stable text first also lets providers and engines reuse the cached prefix.</p>
+<p><em>Program design</em> means splitting a task into model calls and ordinary code. Extracting fields with a model and calculating with code beats asking one prompt to do both. Tools can search for better prompts automatically, but only against an evaluation you trust.</p>
+<h2 id="lora">LoRA</h2>
+<p>LoRA freezes the original weights and trains a small low-rank update for selected matrices:</p>
+<div class="codehilite"><pre><span></span><code>W' = W + (α / r) · B · A        A: r × d_in     B: d_out × r
+</code></pre></div>
+
+<p>For a 4096 × 4096 matrix, full training updates 16.8 million values. LoRA with rank 16 trains <code>16 × (4096 + 4096) = 131,072</code>, about 0.8%. <strong>QLoRA</strong> also holds the frozen weights in 4-bit form, which lets larger models train on one GPU.</p>
+<p>One base model can serve many adapters at once, which suits per-customer behaviour. Each distinct adapter in a batch adds overhead, so measure it.</p>
+<h2 id="data-decides-the-result">Data decides the result</h2>
+<ol>
+<li>Collect examples that look like production, including refusals and difficult cases.</li>
+<li>Remove duplicates, personal data and anything you may not use for training.</li>
+<li>Split by user or document, not by row, so near-copies do not leak into the test set.</li>
+<li>Train a baseline on a few hundred excellent examples before collecting thousands.</li>
+<li>Use the exact chat template that inference will use. A mismatch is a common silent failure.</li>
+</ol>
+<p><strong>Preference tuning</strong> such as DPO learns from pairs of better and worse answers. Use it after supervised tuning, when "better" is easier to recognise than to write.</p>
+<h2 id="distillation">Distillation</h2>
+<p>A large teacher produces outputs, or token probabilities, that a smaller student learns to imitate. Filter the teacher's mistakes first, or the student will learn them. Check the teacher's licence and terms: some forbid using outputs to train other models.</p>
+<h2 id="multilingual-work">Multilingual work</h2>
+<p>Evaluate each language separately, because an average hides the weak ones. Use native speakers for judgement, not only translated test sets. Cover <strong>code-switching</strong>, where people mix languages in one sentence, and transliterated text. For low-resource languages, compare three options: answer directly, translate in and out, or retrieve in one language and answer in another. Check tokens per word too, because poor tokenisation makes a language slower and more expensive.</p>
+<h2 id="prove-it">Prove it</h2>
+<p>Compare the tuned model with the best prompted baseline on held-out cases. Check general ability and safety as well, since tuning can erode both. Include the full cost: data work, training, serving a custom model, and repeating it all when the base model is replaced.</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>Product asks to fine-tune the model on our documentation. What do you say?</summary><p>I would ask what is failing. If answers are missing facts, retrieval is better: it updates immediately, gives citations and respects permissions. Fine-tuning could help later with tone or format. I would show both against the same evaluation set.</p></details><details class='qa'><summary>Your fine-tuned model scores well offline and poorly in production. Why?</summary><p>Likely causes are leakage between training and test data, a different chat template or sampling settings in serving, or training examples that do not resemble real requests. First run the evaluation through the production serving path.</p></details>
+<h2 id="practice">Practice</h2><p>Pick a classification task. Measure a prompt, a prompt with examples, and a LoRA adapter on the same held-out set. Include cost and latency in the comparison.</p>
+</article>
+<button type="button" class="done" data-done="12" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="11-security.html">← Security and guardrails</a><a rel="next" href="13-inference.html">Inference engineering →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents and orchestration · learnAI</title>
+<meta name="description" content="Tool calling, planning, memory, limits and human approval: building agents that can be trusted to act.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html" aria-current=page>Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Agents and orchestration</h1><p class="lede">Tool calling, planning, memory, limits and human approval: building agents that can be trusted to act.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#platform">AI platform engineer</a>, <a href="../roles.html#applied">Applied AI engineer</a>, <a href="../roles.html#staff">Staff AI engineer</a>, <a href="../roles.html#conversational">Conversational AI lead</a>, <a href="../roles.html#automation">AI and automation leader</a></p>
+<h2 id="workflow-or-agent">Workflow or agent?</h2>
+<p>In a <strong>workflow</strong>, code decides the next step and the model fills in parts. In an <strong>agent</strong>, the model decides the next step. Choose the least autonomy that solves the problem.</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Pattern</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Steps are known</td>
+<td>Fixed chain with checks between steps</td>
+</tr>
+<tr>
+<td>Inputs fall into clear types</td>
+<td>Router to specialised paths</td>
+</tr>
+<tr>
+<td>Independent subtasks</td>
+<td>Parallel calls, then combine</td>
+</tr>
+<tr>
+<td>Quality can be judged and improved</td>
+<td>Generate, evaluate, revise, with a limit</td>
+</tr>
+<tr>
+<td>Steps depend on what is discovered</td>
+<td>Agent loop with tools</td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-loop">The loop</h2>
+<p>An agent repeats: send the context, receive a tool call or an answer, validate, execute, append the result. The model only <em>proposes</em> an action. Your code decides whether it runs.</p>
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/agent_loop.py">labs/agent_loop.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""A bounded agent loop: limits, tool contracts, approval, idempotency, checkpoints.</span>
+
+<span class="sd">FakeModel stands in for an LLM so the control flow can be tested deterministically.</span>
+<span class="sd">"""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+
+<span class="n">LEDGER</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># idempotency key -&gt; result; a real system uses a database</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">lookup_order</span><span class="p">(</span><span class="n">order_id</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="n">order_id</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="s2">"damaged"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">:</span> <span class="mi">40</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">refund</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">amount</span><span class="p">,</span> <span class="n">idempotency_key</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">idempotency_key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">LEDGER</span><span class="p">:</span>          <span class="c1"># a replay returns the first result</span>
+        <span class="n">LEDGER</span><span class="p">[</span><span class="n">idempotency_key</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"refunded"</span><span class="p">:</span> <span class="n">amount</span><span class="p">,</span> <span class="s2">"order_id"</span><span class="p">:</span> <span class="n">order_id</span><span class="p">}</span>
+    <span class="k">return</span> <span class="n">LEDGER</span><span class="p">[</span><span class="n">idempotency_key</span><span class="p">]</span>
+
+
+<span class="n">TOOLS</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"lookup_order"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"fn"</span><span class="p">:</span> <span class="n">lookup_order</span><span class="p">,</span> <span class="s2">"required"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">},</span> <span class="s2">"writes"</span><span class="p">:</span> <span class="kc">False</span><span class="p">},</span>
+    <span class="s2">"refund"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"fn"</span><span class="p">:</span> <span class="n">refund</span><span class="p">,</span> <span class="s2">"required"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">},</span> <span class="s2">"writes"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
+<span class="p">}</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">FakeModel</span><span class="p">:</span>
+    <span class="n">script</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="p">{</span><span class="s2">"tool"</span><span class="p">:</span> <span class="s2">"lookup_order"</span><span class="p">,</span> <span class="s2">"args"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="s2">"A7"</span><span class="p">}},</span>
+        <span class="p">{</span><span class="s2">"tool"</span><span class="p">:</span> <span class="s2">"refund"</span><span class="p">,</span> <span class="s2">"args"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="s2">"A7"</span><span class="p">}},</span>                 <span class="c1"># bad: no amount</span>
+        <span class="p">{</span><span class="s2">"tool"</span><span class="p">:</span> <span class="s2">"refund"</span><span class="p">,</span> <span class="s2">"args"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="s2">"A7"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">:</span> <span class="mi">40</span><span class="p">}},</span>
+        <span class="p">{</span><span class="s2">"final"</span><span class="p">:</span> <span class="s2">"Your order arrived damaged, so 40 has been refunded."</span><span class="p">},</span>
+    <span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">messages</span><span class="p">):</span>
+        <span class="n">turns</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">m</span><span class="p">[</span><span class="s2">"role"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"assistant"</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">messages</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">script</span><span class="p">[</span><span class="n">turns</span><span class="p">],</span> <span class="mi">100</span>          <span class="c1"># (decision, tokens used)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">call_tool</span><span class="p">(</span><span class="n">run_id</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="n">call</span><span class="p">,</span> <span class="n">approve</span><span class="p">):</span>
+    <span class="n">tool</span> <span class="o">=</span> <span class="n">TOOLS</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">call</span><span class="p">[</span><span class="s2">"tool"</span><span class="p">])</span>
+    <span class="k">if</span> <span class="n">tool</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"unknown_tool"</span><span class="p">,</span> <span class="s2">"allowed"</span><span class="p">:</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">TOOLS</span><span class="p">)}</span>
+    <span class="n">missing</span> <span class="o">=</span> <span class="n">tool</span><span class="p">[</span><span class="s2">"required"</span><span class="p">]</span> <span class="o">-</span> <span class="n">call</span><span class="p">[</span><span class="s2">"args"</span><span class="p">]</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">missing</span><span class="p">:</span>                                 <span class="c1"># tell the model how to fix it</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"invalid_args"</span><span class="p">,</span> <span class="s2">"missing"</span><span class="p">:</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">missing</span><span class="p">)}</span>
+    <span class="n">args</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">call</span><span class="p">[</span><span class="s2">"args"</span><span class="p">])</span>
+    <span class="k">if</span> <span class="n">tool</span><span class="p">[</span><span class="s2">"writes"</span><span class="p">]:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">approve</span><span class="p">(</span><span class="n">call</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">{</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"denied_by_reviewer"</span><span class="p">}</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">([</span><span class="n">run_id</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="n">call</span><span class="p">],</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">args</span><span class="p">[</span><span class="s2">"idempotency_key"</span><span class="p">]</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">tool</span><span class="p">[</span><span class="s2">"fn"</span><span class="p">](</span><span class="o">**</span><span class="n">args</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">run_id</span><span class="p">,</span> <span class="n">task</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">approve</span><span class="p">,</span> <span class="n">max_steps</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span> <span class="n">max_tokens</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span> <span class="n">checkpoint</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="n">state</span> <span class="o">=</span> <span class="n">checkpoint</span> <span class="ow">or</span> <span class="p">{</span><span class="s2">"step"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"tokens"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span>
+                           <span class="s2">"messages"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"role"</span><span class="p">:</span> <span class="s2">"user"</span><span class="p">,</span> <span class="s2">"content"</span><span class="p">:</span> <span class="n">task</span><span class="p">}]}</span>
+    <span class="k">while</span> <span class="n">state</span><span class="p">[</span><span class="s2">"step"</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">max_steps</span><span class="p">:</span>
+        <span class="n">decision</span><span class="p">,</span> <span class="n">used</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">state</span><span class="p">[</span><span class="s2">"messages"</span><span class="p">])</span>
+        <span class="n">state</span><span class="p">[</span><span class="s2">"tokens"</span><span class="p">]</span> <span class="o">+=</span> <span class="n">used</span>
+        <span class="k">if</span> <span class="n">state</span><span class="p">[</span><span class="s2">"tokens"</span><span class="p">]</span> <span class="o">&gt;</span> <span class="n">max_tokens</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">"stopped: token budget"</span><span class="p">,</span> <span class="n">state</span>
+        <span class="n">state</span><span class="p">[</span><span class="s2">"messages"</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"role"</span><span class="p">:</span> <span class="s2">"assistant"</span><span class="p">,</span> <span class="s2">"content"</span><span class="p">:</span> <span class="n">decision</span><span class="p">})</span>
+        <span class="k">if</span> <span class="s2">"final"</span> <span class="ow">in</span> <span class="n">decision</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">decision</span><span class="p">[</span><span class="s2">"final"</span><span class="p">],</span> <span class="n">state</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">call_tool</span><span class="p">(</span><span class="n">run_id</span><span class="p">,</span> <span class="n">state</span><span class="p">[</span><span class="s2">"step"</span><span class="p">],</span> <span class="n">decision</span><span class="p">,</span> <span class="n">approve</span><span class="p">)</span>
+        <span class="n">state</span><span class="p">[</span><span class="s2">"messages"</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"role"</span><span class="p">:</span> <span class="s2">"tool"</span><span class="p">,</span> <span class="s2">"content"</span><span class="p">:</span> <span class="n">result</span><span class="p">})</span>
+        <span class="n">state</span><span class="p">[</span><span class="s2">"step"</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>                      <span class="c1"># persist `state` here to be resumable</span>
+    <span class="k">return</span> <span class="s2">"stopped: step limit"</span><span class="p">,</span> <span class="n">state</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">answer</span><span class="p">,</span> <span class="n">state</span> <span class="o">=</span> <span class="n">run</span><span class="p">(</span><span class="s2">"run-1"</span><span class="p">,</span> <span class="s2">"My order A7 is damaged"</span><span class="p">,</span> <span class="n">FakeModel</span><span class="p">(),</span> <span class="k">lambda</span> <span class="n">c</span><span class="p">:</span> <span class="kc">True</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">state</span><span class="p">[</span><span class="s2">"messages"</span><span class="p">]:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">m</span><span class="p">[</span><span class="s1">'role'</span><span class="p">]</span><span class="si">:</span><span class="s2">9</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">m</span><span class="p">[</span><span class="s1">'content'</span><span class="p">])</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">run</span><span class="p">(</span><span class="s2">"run-1"</span><span class="p">,</span> <span class="s2">"My order A7 is damaged"</span><span class="p">,</span> <span class="n">FakeModel</span><span class="p">(),</span> <span class="k">lambda</span> <span class="n">c</span><span class="p">:</span> <span class="kc">True</span><span class="p">)</span>   <span class="c1"># full replay</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"refunds issued after replay:"</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">LEDGER</span><span class="p">))</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">run</span><span class="p">(</span><span class="s2">"run-2"</span><span class="p">,</span> <span class="s2">"loop"</span><span class="p">,</span> <span class="n">FakeModel</span><span class="p">(),</span> <span class="k">lambda</span> <span class="n">c</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="n">max_steps</span><span class="o">=</span><span class="mi">2</span><span class="p">)[</span><span class="mi">0</span><span class="p">])</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">user      &quot;My order A7 is damaged&quot;
+assistant {&quot;tool&quot;: &quot;lookup_order&quot;, &quot;args&quot;: {&quot;order_id&quot;: &quot;A7&quot;}}
+tool      {&quot;order_id&quot;: &quot;A7&quot;, &quot;status&quot;: &quot;damaged&quot;, &quot;amount&quot;: 40}
+assistant {&quot;tool&quot;: &quot;refund&quot;, &quot;args&quot;: {&quot;order_id&quot;: &quot;A7&quot;}}
+tool      {&quot;error&quot;: &quot;invalid_args&quot;, &quot;missing&quot;: [&quot;amount&quot;]}
+assistant {&quot;tool&quot;: &quot;refund&quot;, &quot;args&quot;: {&quot;order_id&quot;: &quot;A7&quot;, &quot;amount&quot;: 40}}
+tool      {&quot;refunded&quot;: 40, &quot;order_id&quot;: &quot;A7&quot;}
+assistant {&quot;final&quot;: &quot;Your order arrived damaged, so 40 has been refunded.&quot;}
+refunds issued after replay: 1
+stopped: step limit
+</pre></div>
+
+<p>The lab contains the controls that matter in production:</p>
+<ul>
+<li><strong>Limits</strong> on steps, tokens, time and money. Reaching one ends the run cleanly with a reason.</li>
+<li><strong>Validation</strong> that returns a useful error, so the model can correct itself.</li>
+<li><strong>Approval</strong> before any write.</li>
+<li><strong>Idempotency keys</strong>, so replaying a run does not repeat an effect.</li>
+<li><strong>A checkpoint</strong> after every step, so a crash resumes instead of restarting.</li>
+</ul>
+<p>The key here is built from the run, step and call. If a run resumes from a checkpoint, the same step produces the same key. If the model might propose a differently worded call, derive the key from the business action instead, such as "refund for order A7".</p>
+<h2 id="tool-design">Tool design</h2>
+<p>Tools are an interface for a reader who has only the name, description and schema.</p>
+<ul>
+<li>Prefer a few task-level tools over a copy of every REST endpoint.</li>
+<li>Say when to use the tool and when not to.</li>
+<li>Use enums and constraints so invalid calls are hard to express.</li>
+<li>Return short, relevant results with IDs for follow-up. Paginate the rest.</li>
+<li>Separate reading from writing, and offer a dry run for risky writes.</li>
+</ul>
+<h2 id="planning">Planning</h2>
+<p><strong>ReAct</strong> interleaves reasoning and action, and adapts well. <strong>Plan-and-execute</strong> writes a plan first, which is easier to review and to run in parallel, but must be revised when a step surprises it. For long tasks, keep the plan as explicit state outside the conversation so it survives summarisation.</p>
+<h2 id="memory">Memory</h2>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Holds</th>
+<th>Typical storage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Working</td>
+<td>Current messages and results</td>
+<td>The context window</td>
+</tr>
+<tr>
+<td>Session</td>
+<td>Progress of this task</td>
+<td>Checkpoint store</td>
+</tr>
+<tr>
+<td>Long-term</td>
+<td>Facts and preferences</td>
+<td>Database with retrieval</td>
+</tr>
+<tr>
+<td>Procedural</td>
+<td>How to do a task</td>
+<td>Versioned instructions or skills</td>
+</tr>
+</tbody>
+</table>
+<p>Context is limited and attention is imperfect, so more is not better. Summarise old turns, drop bulky tool output once used, and load instructions only when needed. Long-term memory needs provenance, expiry, user deletion and protection from poisoning: text from an untrusted page must not become a saved fact.</p>
+<h2 id="several-agents">Several agents</h2>
+<p>Use more than one agent when subtasks need separate context, different permissions or parallel work. A <strong>supervisor</strong> delegates and combines results. A <strong>handoff</strong> transfers the whole conversation to a specialist. Each extra agent adds tokens, latency and places to lose information. Pass structured task descriptions, not whole transcripts, and set limits for the group as well as for each agent.</p>
+<h2 id="choosing-a-framework">Choosing a framework</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Good fit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plain code and a provider SDK</td>
+<td>One agent, few tools, full control</td>
+</tr>
+<tr>
+<td>LangGraph</td>
+<td>Explicit state graph, checkpoints, human interrupts</td>
+</tr>
+<tr>
+<td>LangChain</td>
+<td>Broad integrations and quick assembly</td>
+</tr>
+<tr>
+<td>Pydantic AI</td>
+<td>Typed outputs and dependency injection in Python</td>
+</tr>
+<tr>
+<td>Vendor agent SDKs</td>
+<td>A maintained loop with tools, permissions and context handling</td>
+</tr>
+<tr>
+<td>A workflow engine underneath</td>
+<td>Runs that last hours or cross many services</td>
+</tr>
+</tbody>
+</table>
+<p>Keep tools, prompts and evaluations independent of the framework, so changing it is a contained piece of work.</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>How do you stop an agent from looping?</summary><p>Set hard limits on steps, time and cost. Detect repeated identical calls and tell the model that they did not help. Return errors that explain the fix. When a limit is reached, return partial progress or hand over to a person. Then study the trace, because looping usually points to a poor tool or an impossible task.</p></details><details class='qa'><summary>How do you add human approval without holding a process open?</summary><p>Save the state and the exact proposed action, notify the reviewer and stop. The decision arrives as an event and resumes the run. Bind the approval to those exact arguments and give it an expiry. Re-check preconditions before executing, because the world may have changed.</p></details><details class='qa'><summary>When should you not build an agent?</summary><p>When the steps are known, errors are expensive and hard to detect, or a query and a rule already solve it. A deterministic workflow is cheaper, faster and easier to test.</p></details>
+<h2 id="practice">Practice</h2><p>Give the lab a tool that fails half the time. Make the agent recover within its limits, and prove that no refund is ever issued twice.</p>
+</article>
+<button type="button" class="done" data-done="07" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="06-rag.html">← Retrieval-augmented generation</a><a rel="next" href="08-mcp.html">Model Context Protocol →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

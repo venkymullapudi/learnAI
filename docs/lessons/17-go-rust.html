@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go and Rust for AI infrastructure · learnAI</title>
+<meta name="description" content="Where each language fits, with the concurrency, gRPC, async and FFI ideas that interviews cover.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html" aria-current=page>Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Go and Rust for AI infrastructure</h1><p class="lede">Where each language fits, with the concurrency, gRPC, async and FFI ideas that interviews cover.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#serving">Model-serving platform engineer</a></p>
+<h2 id="who-does-what">Who does what</h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Typical language</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Models, evaluation, glue</td>
+<td>Python</td>
+<td>Ecosystem</td>
+</tr>
+<tr>
+<td>Gateways, controllers, operators</td>
+<td>Go</td>
+<td>Simple concurrency, fast builds, Kubernetes libraries</td>
+</tr>
+<tr>
+<td>Tokenizers, schedulers, runtimes</td>
+<td>Rust</td>
+<td>Speed without garbage-collection pauses, memory safety</td>
+</tr>
+<tr>
+<td>Kernels</td>
+<td>CUDA C++, Triton language</td>
+<td>Direct hardware control</td>
+</tr>
+</tbody>
+</table>
+<p>Rewrite a component only when a profile shows that it is the bottleneck.</p>
+<h2 id="go">Go</h2>
+<p>A goroutine is a cheap thread managed by the Go runtime. Channels pass values between them. The most important habit is that every goroutine has a defined way to end.</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// Fan out to replicas and return the first success. Losers are cancelled.</span>
+<span class="kd">func</span><span class="w"> </span><span class="nx">first</span><span class="p">(</span><span class="nx">ctx</span><span class="w"> </span><span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span><span class="w"> </span><span class="nx">urls</span><span class="w"> </span><span class="p">[]</span><span class="kt">string</span><span class="p">,</span>
+<span class="w">    </span><span class="nx">call</span><span class="w"> </span><span class="kd">func</span><span class="p">(</span><span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span><span class="w"> </span><span class="kt">string</span><span class="p">)</span><span class="w"> </span><span class="p">(</span><span class="kt">string</span><span class="p">,</span><span class="w"> </span><span class="kt">error</span><span class="p">))</span><span class="w"> </span><span class="p">(</span><span class="kt">string</span><span class="p">,</span><span class="w"> </span><span class="kt">error</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+
+<span class="w">    </span><span class="nx">ctx</span><span class="p">,</span><span class="w"> </span><span class="nx">cancel</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">context</span><span class="p">.</span><span class="nx">WithCancel</span><span class="p">(</span><span class="nx">ctx</span><span class="p">)</span>
+<span class="w">    </span><span class="k">defer</span><span class="w"> </span><span class="nx">cancel</span><span class="p">()</span>
+
+<span class="w">    </span><span class="kd">type</span><span class="w"> </span><span class="nx">result</span><span class="w"> </span><span class="kd">struct</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nx">body</span><span class="w"> </span><span class="kt">string</span>
+<span class="w">        </span><span class="nx">err</span><span class="w">  </span><span class="kt">error</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="nx">results</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nb">make</span><span class="p">(</span><span class="kt">chan</span><span class="w"> </span><span class="nx">result</span><span class="p">,</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="nx">urls</span><span class="p">))</span><span class="w"> </span><span class="c1">// buffered, so losers never block</span>
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="nx">_</span><span class="p">,</span><span class="w"> </span><span class="nx">url</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="k">range</span><span class="w"> </span><span class="nx">urls</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">go</span><span class="w"> </span><span class="kd">func</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nx">body</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">call</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span><span class="w"> </span><span class="nx">url</span><span class="p">)</span>
+<span class="w">            </span><span class="nx">results</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nx">result</span><span class="p">{</span><span class="nx">body</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="p">}</span>
+<span class="w">        </span><span class="p">}()</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="kd">var</span><span class="w"> </span><span class="nx">errs</span><span class="w"> </span><span class="p">[]</span><span class="kt">error</span>
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="k">range</span><span class="w"> </span><span class="nx">urls</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nx">r</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="o">&lt;-</span><span class="nx">results</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="nx">r</span><span class="p">.</span><span class="nx">err</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">nil</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="k">return</span><span class="w"> </span><span class="nx">r</span><span class="p">.</span><span class="nx">body</span><span class="p">,</span><span class="w"> </span><span class="kc">nil</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="nx">errs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">append</span><span class="p">(</span><span class="nx">errs</span><span class="p">,</span><span class="w"> </span><span class="nx">r</span><span class="p">.</span><span class="nx">err</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="s">""</span><span class="p">,</span><span class="w"> </span><span class="nx">errors</span><span class="p">.</span><span class="nx">Join</span><span class="p">(</span><span class="nx">errs</span><span class="p">...)</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>This relies on Go 1.22 or later, where each loop iteration has its own <code>url</code>. For LLM calls, sending duplicate requests doubles GPU cost, so use it only for cheap or critical ones.</p>
+<p>Know these well:</p>
+<ul>
+<li><strong>Context</strong> carries deadlines and cancellation. When a user disconnects, cancel the generation, or the GPU keeps working for nobody.</li>
+<li><strong>Races</strong>: run tests with <code>-race</code>. Protect shared state with a mutex, or give it one owner.</li>
+<li><strong>Leaks</strong>: a goroutine blocked on a channel never ends. Watch the count in <code>pprof</code>.</li>
+<li><strong>Profiling</strong>: use <code>pprof</code> for CPU, heap and blocking. Reducing allocations in hot paths also reduces garbage-collection work.</li>
+</ul>
+<h3 id="grpc">gRPC</h3>
+<p>gRPC uses Protocol Buffers over HTTP/2 with unary and streaming calls. It suits internal services. Set a deadline on every call. Never reuse a field number. Because connections are long-lived, a layer-4 load balancer sends all of a client's calls to one server: use client-side or proxy-based balancing.</p>
+<h2 id="rust">Rust</h2>
+<p><strong>Ownership</strong> gives every value one owner. You may have many shared references <em>or</em> one mutable reference, never both. The compiler therefore prevents use-after-free and data races in safe code.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">use</span><span class="w"> </span><span class="n">std</span><span class="p">::</span><span class="n">sync</span><span class="p">::</span><span class="n">Arc</span><span class="p">;</span>
+<span class="k">use</span><span class="w"> </span><span class="n">tokio</span><span class="p">::</span><span class="n">sync</span><span class="p">::</span><span class="n">Semaphore</span><span class="p">;</span>
+
+<span class="sd">/// Runs a job if there is capacity, and otherwise rejects it immediately.</span>
+<span class="k">async</span><span class="w"> </span><span class="k">fn</span><span class="w"> </span><span class="nf">admit</span><span class="o">&lt;</span><span class="n">F</span><span class="p">,</span><span class="w"> </span><span class="n">T</span><span class="o">&gt;</span><span class="p">(</span><span class="n">slots</span><span class="p">:</span><span class="w"> </span><span class="nc">Arc</span><span class="o">&lt;</span><span class="n">Semaphore</span><span class="o">&gt;</span><span class="p">,</span><span class="w"> </span><span class="n">job</span><span class="p">:</span><span class="w"> </span><span class="nc">F</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nb">Result</span><span class="o">&lt;</span><span class="n">T</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;'</span><span class="nb">static</span><span class="w"> </span><span class="kt">str</span><span class="o">&gt;</span>
+<span class="k">where</span>
+<span class="w">    </span><span class="n">F</span><span class="p">:</span><span class="w"> </span><span class="nc">std</span><span class="p">::</span><span class="n">future</span><span class="p">::</span><span class="n">Future</span><span class="o">&lt;</span><span class="n">Output</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">T</span><span class="o">&gt;</span><span class="p">,</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">_permit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">slots</span><span class="p">.</span><span class="n">try_acquire</span><span class="p">().</span><span class="n">map_err</span><span class="p">(</span><span class="o">|</span><span class="n">_</span><span class="o">|</span><span class="w"> </span><span class="s">"overloaded"</span><span class="p">)</span><span class="o">?</span><span class="p">;</span>
+<span class="w">    </span><span class="nb">Ok</span><span class="p">(</span><span class="n">job</span><span class="p">.</span><span class="k">await</span><span class="p">)</span><span class="w"> </span><span class="c1">// the permit is released when it goes out of scope</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<ul>
+<li><strong>Futures do nothing until polled.</strong> Tokio schedules them on worker threads.</li>
+<li><strong>Never block a worker.</strong> Use <code>spawn_blocking</code> for occasional blocking or CPU work, and a dedicated pool for heavy work such as tokenisation.</li>
+<li><strong>Do not hold a standard mutex guard across <code>.await</code>.</strong> It can block other tasks, and usually stops the future from being <code>Send</code>.</li>
+<li><strong>Cancellation is dropping the future.</strong> It can stop at any <code>.await</code>, so keep state consistent at each one.</li>
+<li><strong>FFI</strong> crosses into C or Python. Keep <code>unsafe</code> small, document who frees memory, and do not let a panic cross the boundary. PyO3 handles most of this for Python, and lets you release the GIL during long computation.</li>
+</ul>
+<p>The snippets show the pattern and leave out surrounding setup.</p>
+<h2 id="dashboards-and-playgrounds">Dashboards and playgrounds</h2>
+<p>Platform roles often expect a small front end. Keep it plain: a React page that calls the same public API as everyone else, streams tokens, shows latency and cost, and links to the trace. Handle loading, empty and error states. Keep provider keys on the server.</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>How do you apply back-pressure in a streaming gateway?</summary><p>Bound every buffer. If a client reads slowly, stop reading upstream or cancel after a limit, instead of buffering without end. Reject new work early with a retry hint when capacity is full. Make sure that a disconnect cancels the upstream generation.</p></details><details class='qa'><summary>When would you choose Rust over Go?</summary><p>When tail latency, memory control or embedding in another runtime matters enough to pay for slower development: a tokenizer, a scheduler, a native extension. For a control-plane service that mostly waits on the network, Go is usually the better trade.</p></details>
+<h2 id="practice">Practice</h2><p>Write a proxy in Go that streams from an OpenAI-compatible server, records time to first token, limits concurrency and cancels upstream when the client disconnects. Prove the last part with a test.</p>
+</article>
+<button type="button" class="done" data-done="17" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="16-reliability.html">← Reliability, incidents and cost</a><a rel="next" href="18-voice.html">Conversational and voice agents →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

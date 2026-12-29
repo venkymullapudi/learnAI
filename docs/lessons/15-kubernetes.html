@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kubernetes, GPUs and delivery · learnAI</title>
+<meta name="description" content="GPU Operator, scheduling, Helm, Terraform, CI/CD, model releases, canaries and rollback.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html" aria-current=page>Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Kubernetes, GPUs and delivery</h1><p class="lede">GPU Operator, scheduling, Helm, Terraform, CI/CD, model releases, canaries and rollback.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#serving">Model-serving platform engineer</a>, <a href="../roles.html#inference">Inference engineering lead</a></p>
+<h2 id="how-a-pod-gets-a-gpu">How a pod gets a GPU</h2>
+<ol>
+<li>The <strong>NVIDIA GPU Operator</strong> installs and manages the driver, container toolkit, device plugin, feature discovery and DCGM exporter.</li>
+<li>The <strong>device plugin</strong> tells the kubelet about GPUs, which appear as <code>nvidia.com/gpu</code>.</li>
+<li>A pod requests them, and the scheduler finds a node with enough free.</li>
+<li>The container runtime exposes those devices inside the container.</li>
+</ol>
+<p><strong>Dynamic Resource Allocation</strong> (DRA) became generally available in Kubernetes 1.34. A pod uses a <code>ResourceClaim</code> to ask for a device by its attributes, such as memory or topology, rather than only by count. Check that your driver and platform support it.</p>
+<h3 id="sharing-a-gpu">Sharing a GPU</h3>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Memory isolation</th>
+<th>Suits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MIG</td>
+<td>Yes, in hardware</td>
+<td>Several small models or tenants on supported GPUs</td>
+</tr>
+<tr>
+<td>Time-slicing</td>
+<td>No</td>
+<td>Development and bursty light work</td>
+</tr>
+<tr>
+<td>MPS</td>
+<td>Limited</td>
+<td>Cooperating processes from one trusted team</td>
+</tr>
+</tbody>
+</table>
+<h3 id="when-a-gpu-pod-stays-pending">When a GPU pod stays Pending</h3>
+<p>Work outwards in this order: pod events, node allocatable resources, taints and tolerations, device plugin logs, driver status with <code>nvidia-smi</code> on the node, and finally kernel logs for XID errors.</p>
+<div class="codehilite"><pre><span></span><code>kubectl<span class="w"> </span>describe<span class="w"> </span>pod<span class="w"> </span><span class="s2">"</span><span class="nv">$POD</span><span class="s2">"</span>
+kubectl<span class="w"> </span>get<span class="w"> </span>node<span class="w"> </span><span class="s2">"</span><span class="nv">$NODE</span><span class="s2">"</span><span class="w"> </span>-o<span class="w"> </span><span class="nv">jsonpath</span><span class="o">=</span><span class="s1">'{.status.allocatable}'</span>
+kubectl<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </span>gpu-operator<span class="w"> </span>-l<span class="w"> </span><span class="nv">app</span><span class="o">=</span>nvidia-device-plugin-daemonset
+</code></pre></div>
+
+<p>Use taints to keep ordinary pods off GPU nodes. Prefer bin-packing so that whole nodes stay free for large models. Multi-node jobs need <strong>gang scheduling</strong>, which starts all pods or none.</p>
+<h2 id="running-a-model-server">Running a model server</h2>
+<div class="codehilite"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">apps/v1</span>
+<span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Deployment</span>
+<span class="nt">metadata</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> name</span><span class="p">:</span><span class="w"> </span><span class="nv">assistant-v3</span><span class="w"> </span><span class="p p-Indicator">}</span>
+<span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">replicas</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3</span>
+<span class="w">  </span><span class="nt">strategy</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> rollingUpdate</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> maxUnavailable</span><span class="p">:</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="nt"> maxSurge</span><span class="p">:</span><span class="w"> </span><span class="nv">1</span><span class="w"> </span><span class="p p-Indicator">}</span><span class="w"> </span><span class="p p-Indicator">}</span>
+<span class="w">  </span><span class="nt">selector</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> matchLabels</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> app</span><span class="p">:</span><span class="w"> </span><span class="nv">assistant</span><span class="p p-Indicator">,</span><span class="nt"> release</span><span class="p">:</span><span class="w"> </span><span class="nv">v3</span><span class="w"> </span><span class="p p-Indicator">}</span><span class="w"> </span><span class="p p-Indicator">}</span>
+<span class="w">  </span><span class="nt">template</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">metadata</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> labels</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> app</span><span class="p">:</span><span class="w"> </span><span class="nv">assistant</span><span class="p p-Indicator">,</span><span class="nt"> release</span><span class="p">:</span><span class="w"> </span><span class="nv">v3</span><span class="w"> </span><span class="p p-Indicator">}</span><span class="w"> </span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">spec</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">terminationGracePeriodSeconds</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">180</span>
+<span class="w">      </span><span class="nt">tolerations</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[{</span><span class="nt"> key</span><span class="p">:</span><span class="w"> </span><span class="nv">nvidia.com/gpu</span><span class="p p-Indicator">,</span><span class="nt"> operator</span><span class="p">:</span><span class="w"> </span><span class="nv">Exists</span><span class="p p-Indicator">,</span><span class="nt"> effect</span><span class="p">:</span><span class="w"> </span><span class="nv">NoSchedule</span><span class="w"> </span><span class="p p-Indicator">}]</span>
+<span class="w">      </span><span class="nt">containers</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">engine</span>
+<span class="w">          </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">registry.example.com/engine@sha256:&lt;digest&gt;</span>
+<span class="w">          </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"--model"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"/models/assistant-v3"</span><span class="p p-Indicator">]</span>
+<span class="w">          </span><span class="nt">ports</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[{</span><span class="nt"> containerPort</span><span class="p">:</span><span class="w"> </span><span class="nv">8000</span><span class="w"> </span><span class="p p-Indicator">}]</span>
+<span class="w">          </span><span class="nt">resources</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> limits</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> nvidia.com/gpu</span><span class="p">:</span><span class="w"> </span><span class="nv">1</span><span class="w"> </span><span class="p p-Indicator">}</span><span class="w"> </span><span class="p p-Indicator">}</span>
+<span class="w">          </span><span class="nt">startupProbe</span><span class="p">:</span><span class="w">                       </span><span class="c1"># loading weights can take minutes</span>
+<span class="w">            </span><span class="nt">httpGet</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> path</span><span class="p">:</span><span class="w"> </span><span class="nv">/health</span><span class="p p-Indicator">,</span><span class="nt"> port</span><span class="p">:</span><span class="w"> </span><span class="nv">8000</span><span class="w"> </span><span class="p p-Indicator">}</span>
+<span class="w">            </span><span class="nt">periodSeconds</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10</span>
+<span class="w">            </span><span class="nt">failureThreshold</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">90</span>
+<span class="w">          </span><span class="nt">readinessProbe</span><span class="p">:</span>
+<span class="w">            </span><span class="nt">httpGet</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> path</span><span class="p">:</span><span class="w"> </span><span class="nv">/health</span><span class="p p-Indicator">,</span><span class="nt"> port</span><span class="p">:</span><span class="w"> </span><span class="nv">8000</span><span class="w"> </span><span class="p p-Indicator">}</span>
+<span class="w">          </span><span class="nt">volumeMounts</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[{</span><span class="nt"> name</span><span class="p">:</span><span class="w"> </span><span class="nv">models</span><span class="p p-Indicator">,</span><span class="nt"> mountPath</span><span class="p">:</span><span class="w"> </span><span class="nv">/models</span><span class="p p-Indicator">,</span><span class="nt"> readOnly</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="w"> </span><span class="p p-Indicator">}]</span>
+<span class="w">      </span><span class="nt">volumes</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">models</span>
+<span class="w">          </span><span class="nt">persistentVolumeClaim</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> claimName</span><span class="p">:</span><span class="w"> </span><span class="nv">model-store</span><span class="w"> </span><span class="p p-Indicator">}</span>
+</code></pre></div>
+
+<ul>
+<li>The startup probe stops Kubernetes from killing a pod that is still loading.</li>
+<li><code>maxSurge: 1</code> needs a spare GPU. Without one, the rollout waits forever.</li>
+<li>On shutdown, stop accepting requests and finish active streams within the grace period.</li>
+<li>Scale on queue depth, running requests or KV-cache use. CPU and GPU utilisation are poor signals. KEDA can scale on Prometheus metrics.</li>
+<li>Cold starts are mostly image pulls and weight loading. Cache weights on local disk and pre-pull images.</li>
+</ul>
+<h2 id="infrastructure-as-code">Infrastructure as code</h2>
+<p><strong>Terraform</strong> manages clusters, node pools, networks and storage. Keep state remote, locked and encrypted, because it can contain secrets. Review the plan before applying, and split state so one mistake cannot reach everything. <strong>Helm</strong> packages Kubernetes manifests with values per environment. <strong>Argo CD</strong> keeps the cluster matching Git, so a rollback is a revert and drift is visible.</p>
+<h2 id="the-release-path">The release path</h2>
+<div class="codehilite"><pre><span></span><code>candidate weights
+  → verify source, hash and licence → scan (safetensors only)
+  → package: weights + tokenizer + template + engine image + flags
+  → register an immutable version with its evaluation results
+  → quality gate → safety gate → performance gate against the current release
+  → staging → shadow → canary 5% → 25% → 100%
+  → watch → retire the old version
+</code></pre></div>
+
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Strength</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rolling</td>
+<td>Simple</td>
+<td>Two versions mix, rollback is slower</td>
+</tr>
+<tr>
+<td>Canary</td>
+<td>Limits impact, real evidence</td>
+<td>Needs good metrics and routing</td>
+</tr>
+<tr>
+<td>Blue/green</td>
+<td>Instant switch back</td>
+<td>Twice the GPUs during the change</td>
+</tr>
+</tbody>
+</table>
+<p>Pin a conversation to one version, so its behaviour does not change halfway. Automate rollback on error rate, latency and safety signals. Rehearse it: a rollback that has never been tested is only a hope.</p>
+<p>Performance regression tests belong in the pipeline. Replay a fixed workload on the same hardware type, and compare p95 TTFT, time between tokens and goodput with the current release, allowing for measured noise.</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>A rollout of a new model is stuck. What do you check?</summary><p>Whether the new pod is pending or failing to become ready. Pending usually means no spare GPU for the surge pod. Not ready may mean slow loading against a short startup probe, a failed download or out-of-memory at start. Events and container logs separate these quickly.</p></details><details class='qa'><summary>How do you make model releases reproducible?</summary><p>Reference everything by digest: weights, tokenizer, chat template, image and configuration. Store them as one registered version together with its evaluation report. Deployment then changes a single reference in Git, and rollback restores the previous one.</p></details>
+<h2 id="practice">Practice</h2><p>Write the release path above as a CI workflow using a very small model. Make the performance gate fail on purpose, and confirm that nothing deploys.</p>
+</article>
+<button type="button" class="done" data-done="15" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="14-gpu.html">← GPUs, CUDA and capacity planning</a><a rel="next" href="16-reliability.html">Reliability, incidents and cost →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

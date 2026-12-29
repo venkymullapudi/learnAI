@@ -1,0 +1,20 @@
+<main id="main"><h1>GPU calculator</h1>
+<p class="lede">A first estimate of whether a dense model fits, and how many full-length sequences it can hold at once.</p>
+<form id="calc">
+<label>Preset <select id="preset"><option value="8,32,8,128">8B, 32 layers</option><option value="70,80,8,128">70B, 80 layers</option><option value="">Custom</option></select></label>
+<label>Parameters (billions) <input id="params" type="number" min="0.1" step="any" value="8"></label>
+<label>Weight precision <select id="bits"><option value="16">FP16 / BF16</option><option value="8">8-bit</option><option value="4">4-bit</option></select></label>
+<label>Layers <input id="layers" type="number" min="1" value="32"></label>
+<label>KV heads <input id="heads" type="number" min="1" value="8"></label>
+<label>Head dimension <input id="dim" type="number" min="1" value="128"></label>
+<label>Tokens per sequence <input id="tokens" type="number" min="1" value="8192"></label>
+<label>Memory per GPU (GiB) <input id="mem" type="number" min="1" step="any" value="80"></label>
+<label>GPUs per replica <input id="gpus" type="number" min="1" value="1"></label>
+</form>
+<div id="result" aria-live="polite"></div>
+<h2>Assumptions</h2>
+<ul><li>The engine may use 90% of GPU memory, with 2 GiB per GPU set aside for overhead.</li>
+<li>The KV cache is stored at 16-bit precision, with no prefix sharing.</li>
+<li>Every sequence reaches its full length. Real traffic is shorter, so real concurrency is often higher.</li>
+<li>Models with compressed attention caches (MLA), sliding windows or mixed layer types need a different formula.</li></ul>
+<p>This covers memory only. Latency targets may limit you sooner, so confirm with a load test. The lesson on <a href="lessons/14-gpu.html">GPUs and capacity planning</a> explains the next steps.</p></main>

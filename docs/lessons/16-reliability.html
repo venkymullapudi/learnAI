@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reliability, incidents and cost · learnAI</title>
+<meta name="description" content="SLOs, error budgets, on-call, fallbacks, load and chaos testing, gateways and cost control.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html" aria-current=page>Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Reliability, incidents and cost</h1><p class="lede">SLOs, error budgets, on-call, fallbacks, load and chaos testing, gateways and cost control.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#serving">Model-serving platform engineer</a>, <a href="../roles.html#inference">Inference engineering lead</a>, <a href="../roles.html#conversational">Conversational AI lead</a></p>
+<h2 id="slos-for-ai-services">SLOs for AI services</h2>
+<p>A <strong>service-level indicator</strong> is a measurement. An <strong>objective</strong> (SLO) is its target over a period. The <strong>error budget</strong> is what remains: 99.5% allows 0.5% of requests to fail.</p>
+<table>
+<thead>
+<tr>
+<th>Indicator</th>
+<th>Example objective over 30 days</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Availability</td>
+<td>99.9% of valid requests complete</td>
+</tr>
+<tr>
+<td>Time to first token</td>
+<td>99.5% within 1 s for prompts under 4K tokens</td>
+</tr>
+<tr>
+<td>Streaming speed</td>
+<td>99% keep the median token gap under 50 ms</td>
+</tr>
+<tr>
+<td>Quality</td>
+<td>At least 95% of sampled answers pass the grounding check</td>
+</tr>
+</tbody>
+</table>
+<p>Group objectives by request type. A 100-token prompt and a 100,000-token prompt should not share a latency target. When the budget runs out, the agreed response is to slow releases and work on reliability.</p>
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/burn_rate.py">labs/burn_rate.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""Error budgets and multi-window burn-rate alerts."""</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">burn_rate</span><span class="p">(</span><span class="n">bad</span><span class="p">,</span> <span class="n">total</span><span class="p">,</span> <span class="n">slo</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""1.0 spends the budget exactly over the SLO period; 14.4 spends 2% of 30 days in 1 h."""</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">bad</span> <span class="o">/</span> <span class="n">total</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">slo</span><span class="p">)</span> <span class="k">if</span> <span class="n">total</span> <span class="k">else</span> <span class="mf">0.0</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">alert</span><span class="p">(</span><span class="n">long_window</span><span class="p">,</span> <span class="n">short_window</span><span class="p">,</span> <span class="n">slo</span><span class="p">,</span> <span class="n">threshold</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The short window stops the alert paging after the problem has ended."""</span>
+    <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="n">burn_rate</span><span class="p">(</span><span class="o">*</span><span class="n">w</span><span class="p">,</span> <span class="n">slo</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">threshold</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="p">(</span><span class="n">long_window</span><span class="p">,</span> <span class="n">short_window</span><span class="p">))</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">slo</span> <span class="o">=</span> <span class="mf">0.995</span>                 <span class="c1"># e.g. 99.5% of requests get a first token within 1 s</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"allowed bad requests per million: </span><span class="si">{</span><span class="mf">1e6</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="mi">1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">slo</span><span class="p">)</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="c1"># (bad, total) over 1 h and 5 min</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"ongoing incident pages:"</span><span class="p">,</span> <span class="n">alert</span><span class="p">((</span><span class="mi">9000</span><span class="p">,</span> <span class="mi">100000</span><span class="p">),</span> <span class="p">(</span><span class="mi">800</span><span class="p">,</span> <span class="mi">8000</span><span class="p">),</span> <span class="n">slo</span><span class="p">,</span> <span class="mf">14.4</span><span class="p">))</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"recovered incident pages:"</span><span class="p">,</span> <span class="n">alert</span><span class="p">((</span><span class="mi">9000</span><span class="p">,</span> <span class="mi">100000</span><span class="p">),</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">8000</span><span class="p">),</span> <span class="n">slo</span><span class="p">,</span> <span class="mf">14.4</span><span class="p">))</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"hours to exhaust a 30-day budget at 14.4x:"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="mi">30</span> <span class="o">*</span> <span class="mi">24</span> <span class="o">/</span> <span class="mf">14.4</span><span class="p">))</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">allowed bad requests per million: 5000
+ongoing incident pages: True
+recovered incident pages: False
+hours to exhaust a 30-day budget at 14.4x: 50
+</pre></div>
+
+<p>A burn rate of 14.4 for one hour uses 2% of a 30-day budget. That justifies waking someone. A slow burn over days should open a ticket. Page on symptoms users feel, not on causes such as a busy GPU.</p>
+<h2 id="degrade-on-purpose">Degrade on purpose</h2>
+<p>Decide the order before the incident:</p>
+<ol>
+<li>Shed or queue low-priority batch work.</li>
+<li>Shorten context and output limits.</li>
+<li>Route to a smaller or cloud model.</li>
+<li>Serve search results without a generated answer.</li>
+<li>Hand over to a person, with the context attached.</li>
+</ol>
+<p>Test the fallback path regularly with real traffic. Fallbacks that never run are usually broken. Also check that the backup can carry the load: moving all traffic to it at once can cause a second outage.</p>
+<h2 id="the-model-gateway">The model gateway</h2>
+<p>A gateway gives applications one endpoint for many models. It handles authentication, quotas per tenant, routing, retries, fallback, usage records and content policy.</p>
+<ul>
+<li>Limit by <strong>tokens</strong> as well as requests, because requests vary in size by a factor of a thousand.</li>
+<li>Respect <code>Retry-After</code>. Retry before the first token only. After streaming begins, a retry can duplicate visible text.</li>
+<li>Make routing decisions visible in the trace, including the model that actually answered.</li>
+<li>Test each provider's differences in tool calls, stop reasons and errors.</li>
+<li>The gateway is a single point of failure, so give it a stricter SLO than anything behind it.</li>
+</ul>
+<h2 id="controlling-cost">Controlling cost</h2>
+<div class="codehilite"><pre><span></span><code>cost per successful task = total cost of all attempts ÷ tasks completed correctly
+</code></pre></div>
+
+<p>A cheap model that fails often can cost more than an expensive one that succeeds. In rough order of effort:</p>
+<ol>
+<li>Remove unnecessary context and cap output length.</li>
+<li>Order prompts so prefix or prompt caching applies.</li>
+<li>Batch work that nobody is waiting for.</li>
+<li>Route easy requests to smaller models, checked by evaluation.</li>
+<li>Cache whole answers when they are safe to share. Include permissions in the key.</li>
+<li>Quantise or distil models you host.</li>
+</ol>
+<p>Attribute GPU cost by token use, and show idle capacity separately. Otherwise nobody owns the waste.</p>
+<h2 id="testing-under-stress">Testing under stress</h2>
+<p><strong>Load tests</strong> use realistic lengths and arrival rates, and go past the expected peak to learn how the system fails. <strong>Soak tests</strong> run for hours to reveal leaks and fragmentation. <strong>Chaos tests</strong> remove a node, slow a dependency or return malformed output. State the expected behaviour first, limit the affected area and have a stop condition.</p>
+<h2 id="incidents">Incidents</h2>
+<p>One person coordinates, others investigate, and someone communicates. <strong>Mitigate first</strong>: roll back, shift traffic or disable a feature. Find the root cause afterwards.</p>
+<p>AI incidents have extra questions. Did the model, prompt, index or policy change? Is it one topic or language? Were unsafe answers shown, and to whom? Keep the traces.</p>
+<p>A good review is blameless and specific. It covers impact, timeline, contributing causes, what limited the damage, and actions with owners and dates. "Be more careful" is not an action. "The pipeline rejects an untested chat template" is.</p>
+<h3 id="service-management">Service management</h3>
+<p>Regulated or large organisations record this in an IT service management tool. <strong>Changes</strong> carry a risk level and rollback plan. <strong>Incidents</strong> restore service. <strong>Problems</strong> address causes. The <strong>configuration database</strong> (CMDB) records what runs where: for a model, that means version, owner, data classification, dependencies and hosts. Automate these entries from the pipeline, because manual records go out of date.</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>How would you set the first SLO for a new AI feature?</summary><p>Start from the user's need, define an indicator measured close to them, and collect a few weeks of data. Set a target slightly better than users would complain about, not the best you have seen. Agree with product on what happens when the budget is spent.</p></details><details class='qa'><summary>Your model provider has a 40-minute outage. What should happen?</summary><p>The circuit breaker opens, and traffic moves to a tested alternative with adjusted prompts. If that fails, the feature degrades to search or a person. Users see an honest message. Queued writes are safe because they are idempotent. Later, compare what happened with the SLO and rehearse whatever did not work.</p></details><details class='qa'><summary>How do you design on-call for a small team?</summary><p>Page only for urgent, actionable symptoms, each with a runbook. Share the rotation widely enough to be sustainable, with a clear escalation path and partner support for hardware. Review every page weekly and delete or fix the noisy ones.</p></details>
+<h2 id="practice">Practice</h2><p>Write an SLO, two burn-rate alerts and a one-page runbook for a service you know. Ask someone else to follow the runbook without your help.</p>
+</article>
+<button type="button" class="done" data-done="16" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="15-kubernetes.html">← Kubernetes, GPUs and delivery</a><a rel="next" href="17-go-rust.html">Go and Rust for AI infrastructure →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

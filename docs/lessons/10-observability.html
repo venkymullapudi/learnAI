@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Observability for AI systems · learnAI</title>
+<meta name="description" content="Traces, metrics and logs that explain a bad answer, a slow token or an unexpected bill.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html" aria-current=page>Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Observability for AI systems</h1><p class="lede">Traces, metrics and logs that explain a bad answer, a slow token or an unexpected bill.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#platform">AI platform engineer</a>, <a href="../roles.html#serving">Model-serving platform engineer</a>, <a href="../roles.html#governance">AI governance architect</a></p>
+<h2 id="what-to-capture">What to capture</h2>
+<p>A request that returns <code>200 OK</code> can still be wrong, slow or expensive. Observability must answer four questions: what happened, how good was it, how long did each part take, and what did it cost?</p>
+<div class="codehilite"><pre><span></span><code>trace: answer_question                      4.1 s
+├─ authorise                                 12 ms
+├─ retrieve            k=50 index=kb-v2     140 ms
+├─ rerank              kept=8               180 ms
+├─ chat model=…        in=6200 out=310      2.9 s   first token 620 ms
+├─ execute_tool search_incidents            430 ms
+└─ guardrail.output    verdict=pass          95 ms
+</code></pre></div>
+
+<p>Attach the versions of the prompt, model, index, tools and policy to every trace. Without them, "it got worse on Tuesday" cannot be explained.</p>
+<h2 id="standard-names">Standard names</h2>
+<p>OpenTelemetry defines <a href="https://opentelemetry.io/docs/specs/semconv/gen-ai/">semantic conventions for generative AI</a>, including <code>gen_ai.request.model</code>, <code>gen_ai.usage.input_tokens</code> and <code>gen_ai.usage.output_tokens</code>. They still had <em>Development</em> status in late 2026, so names can change. Set them in one shared wrapper instead of throughout the code.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">opentelemetry</span><span class="w"> </span><span class="kn">import</span> <span class="n">trace</span>
+
+<span class="n">tracer</span> <span class="o">=</span> <span class="n">trace</span><span class="o">.</span><span class="n">get_tracer</span><span class="p">(</span><span class="s2">"assistant"</span><span class="p">)</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">traced_chat</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">messages</span><span class="p">,</span> <span class="n">prompt_version</span><span class="p">):</span>
+    <span class="k">with</span> <span class="n">tracer</span><span class="o">.</span><span class="n">start_as_current_span</span><span class="p">(</span><span class="sa">f</span><span class="s2">"chat </span><span class="si">{</span><span class="n">model</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">span</span><span class="p">:</span>
+        <span class="n">span</span><span class="o">.</span><span class="n">set_attribute</span><span class="p">(</span><span class="s2">"gen_ai.operation.name"</span><span class="p">,</span> <span class="s2">"chat"</span><span class="p">)</span>
+        <span class="n">span</span><span class="o">.</span><span class="n">set_attribute</span><span class="p">(</span><span class="s2">"gen_ai.request.model"</span><span class="p">,</span> <span class="n">model</span><span class="p">)</span>
+        <span class="n">span</span><span class="o">.</span><span class="n">set_attribute</span><span class="p">(</span><span class="s2">"app.prompt.version"</span><span class="p">,</span> <span class="n">prompt_version</span><span class="p">)</span>
+        <span class="n">reply</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">)</span>   <span class="c1"># your gateway client</span>
+        <span class="n">span</span><span class="o">.</span><span class="n">set_attribute</span><span class="p">(</span><span class="s2">"gen_ai.usage.input_tokens"</span><span class="p">,</span> <span class="n">reply</span><span class="o">.</span><span class="n">input_tokens</span><span class="p">)</span>
+        <span class="n">span</span><span class="o">.</span><span class="n">set_attribute</span><span class="p">(</span><span class="s2">"gen_ai.usage.output_tokens"</span><span class="p">,</span> <span class="n">reply</span><span class="o">.</span><span class="n">output_tokens</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">reply</span>
+</code></pre></div>
+
+<p>Propagate trace context across HTTP calls, queues and tool servers. For a queue, a span <em>link</em> often fits better than a parent, because processing may start much later.</p>
+<h2 id="metrics-that-matter">Metrics that matter</h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Watch</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Experience</td>
+<td>Time to first token, time between tokens, end-to-end p50/p95/p99</td>
+</tr>
+<tr>
+<td>Quality</td>
+<td>Task success, groundedness failures, escalation, abstention</td>
+</tr>
+<tr>
+<td>Serving</td>
+<td>Queue depth, running requests, KV-cache use, prefix-cache hit rate, preemptions</td>
+</tr>
+<tr>
+<td>GPU</td>
+<td>Memory, compute activity, power, temperature, hardware (XID) errors</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>Tokens and spend per tenant, feature and <em>successful</em> task</td>
+</tr>
+</tbody>
+</table>
+<p><code>nvidia-smi</code> utilisation only means that some kernel was running. A GPU can show 100% while doing little useful work. Use DCGM profiling metrics and tokens per second to judge efficiency.</p>
+<p>Averages hide the users who are suffering. Use histograms and percentiles, and never average percentiles from different machines: aggregate the histogram buckets instead.</p>
+<div class="codehilite"><pre><span></span><code><span class="kr">histogram_quantile</span><span class="o">(</span><span class="mf">0.95</span><span class="p">,</span>
+<span class="w">  </span><span class="k">sum</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">(</span><span class="nv">le</span><span class="p">,</span><span class="w"> </span><span class="nv">model</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="kr">rate</span><span class="o">(</span><span class="nv">vllm</span><span class="err">:</span><span class="nv">time_to_first_token_seconds_bucket</span><span class="p">[</span><span class="s">5m</span><span class="p">]</span><span class="o">)))</span>
+</code></pre></div>
+
+<p>Keep label values bounded. User IDs, prompts and trace IDs belong in traces and logs. As Prometheus labels, they create millions of series.</p>
+<h2 id="privacy">Privacy</h2>
+<p>Prompts and outputs often contain personal data. Record sizes, versions and verdicts by default. Capture content only by policy, with redaction, restricted access and short retention. Redact before export, since deleting data from a vendor's system later is hard.</p>
+<h2 id="sampling">Sampling</h2>
+<p>Keep all errors, slow requests, safety events and negative feedback. Sample the ordinary rest. This is <em>tail-based</em> sampling: the decision waits until the trace is complete, so the collector must hold the spans in memory.</p>
+<h2 id="drift">Drift</h2>
+<p>Watch for change in <strong>inputs</strong> (new topics or languages), <strong>retrieval</strong> (falling scores, stale documents), <strong>outputs</strong> (length, refusals, judge scores) and <strong>dependencies</strong> (a provider updates a model). A fixed set of canary prompts run every hour separates "the model changed" from "the users changed".</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>p95 latency doubled but p50 is unchanged. Where do you look?</summary><p>At what the slow requests share: long prompts, one tenant, one replica, cache misses, a tool with retries. Compare slow traces with normal ones and find the span that grew. In serving, check queue time, KV-cache pressure and preemptions.</p></details><details class='qa'><summary>Can you detect hallucinations in production?</summary><p>Not directly, but you can measure signals. Check that citations exist, run a groundedness judge on a sample, and track corrections and escalations. State the judge's measured error rate next to the metric.</p></details>
+<h2 id="practice">Practice</h2><p>Add tracing to the agent lab. Then break one tool, and find the cause using only the trace.</p>
+</article>
+<button type="button" class="done" data-done="10" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="09-evaluation.html">← Evaluating AI systems</a><a rel="next" href="11-security.html">Security and guardrails →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

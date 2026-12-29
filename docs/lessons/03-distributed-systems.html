@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distributed systems and durable workflows · learnAI</title>
+<meta name="description" content="Idempotency, retries, Kafka, back-pressure and workflow engines: keeping long-running AI work correct when parts of it fail.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html" aria-current=page>Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Distributed systems and durable workflows</h1><p class="lede">Idempotency, retries, Kafka, back-pressure and workflow engines: keeping long-running AI work correct when parts of it fail.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#platform">AI platform engineer</a>, <a href="../roles.html#applied">Applied AI engineer</a>, <a href="../roles.html#staff">Staff AI engineer</a></p>
+<h2 id="start-from-failure">Start from failure</h2>
+<p>A remote call has three outcomes: success, failure and <em>unknown</em>. A timeout tells you nothing about whether the work happened. Most reliability patterns exist to make the unknown case safe.</p>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Problem it solves</th>
+<th>Common mistake</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Idempotency key</td>
+<td>A retry repeats a side effect</td>
+<td>Recording the key separately from the effect</td>
+</tr>
+<tr>
+<td>Backoff with jitter</td>
+<td>Clients retry in step</td>
+<td>Retrying permanent errors</td>
+</tr>
+<tr>
+<td>Deadline propagation</td>
+<td>Work continues after the caller has left</td>
+<td>A fresh full timeout at every hop</td>
+</tr>
+<tr>
+<td>Circuit breaker</td>
+<td>A slow dependency exhausts callers</td>
+<td>One breaker for unrelated endpoints</td>
+</tr>
+<tr>
+<td>Bulkhead</td>
+<td>One tenant uses every worker</td>
+<td>A single shared pool</td>
+</tr>
+<tr>
+<td>Load shedding</td>
+<td>Queues grow until everything times out</td>
+<td>Unbounded queues</td>
+</tr>
+</tbody>
+</table>
+<p>Retry at one layer. If three layers each make three attempts, one request becomes 27 calls.</p>
+<h2 id="messaging-and-delivery-semantics">Messaging and delivery semantics</h2>
+<p>In Kafka, a topic is split into <strong>partitions</strong>. Order is guaranteed only within a partition, and each partition is read by one consumer in a group. This has direct consequences:</p>
+<ul>
+<li>The partition key decides both ordering and load balance. Keying by customer keeps each customer's events in order, but one very busy customer creates a hot partition.</li>
+<li>Consumers beyond the partition count sit idle.</li>
+<li>Commit the offset <em>after</em> processing for at-least-once delivery. Committing before gives at-most-once.</li>
+<li>Kafka transactions provide exactly-once processing within Kafka. An external API call or database write still needs to be idempotent.</li>
+</ul>
+<p>RabbitMQ is a broker with routing, per-message acknowledgement and priorities. It suits task queues. Kafka is a retained log. It suits replay, high volume and several independent readers.</p>
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/idempotent_consumer.py">labs/idempotent_consumer.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""At-least-once delivery made safe: dedupe in the same transaction as the effect,</span>
+<span class="sd">retry transient failures with full-jitter backoff, and park poison messages."""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sqlite3</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Transient</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+    <span class="k">pass</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">backoff</span><span class="p">(</span><span class="n">attempt</span><span class="p">,</span> <span class="n">base</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">cap</span><span class="o">=</span><span class="mf">5.0</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">random</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">cap</span><span class="p">,</span> <span class="n">base</span> <span class="o">*</span> <span class="mi">2</span> <span class="o">**</span> <span class="n">attempt</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">handle</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">msg</span><span class="p">,</span> <span class="n">failures</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">msg</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">]</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"amount missing"</span><span class="p">)</span>              <span class="c1"># permanent: retrying cannot help</span>
+    <span class="k">if</span> <span class="n">failures</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">msg</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">failures</span><span class="p">[</span><span class="n">msg</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]]</span> <span class="o">-=</span> <span class="mi">1</span>
+        <span class="k">raise</span> <span class="n">Transient</span><span class="p">(</span><span class="s2">"upstream timeout"</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">db</span><span class="p">:</span>                                            <span class="c1"># one transaction for both writes</span>
+        <span class="n">new</span> <span class="o">=</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"INSERT OR IGNORE INTO seen VALUES (?)"</span><span class="p">,</span> <span class="p">(</span><span class="n">msg</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],))</span><span class="o">.</span><span class="n">rowcount</span>
+        <span class="k">if</span> <span class="n">new</span><span class="p">:</span>
+            <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"UPDATE balance SET total = total + ?"</span><span class="p">,</span> <span class="p">(</span><span class="n">msg</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">],))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">consume</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">messages</span><span class="p">,</span> <span class="n">failures</span><span class="p">,</span> <span class="n">max_attempts</span><span class="o">=</span><span class="mi">4</span><span class="p">):</span>
+    <span class="n">dead</span><span class="p">,</span> <span class="n">waited</span> <span class="o">=</span> <span class="p">[],</span> <span class="mf">0.0</span>
+    <span class="k">for</span> <span class="n">msg</span> <span class="ow">in</span> <span class="n">messages</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">attempt</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">max_attempts</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">handle</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">msg</span><span class="p">,</span> <span class="n">failures</span><span class="p">)</span>
+                <span class="k">break</span>
+            <span class="k">except</span> <span class="n">Transient</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+                <span class="n">waited</span> <span class="o">+=</span> <span class="n">backoff</span><span class="p">(</span><span class="n">attempt</span><span class="p">)</span>              <span class="c1"># real code sleeps here</span>
+                <span class="n">error</span> <span class="o">=</span> <span class="n">e</span>
+            <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+                <span class="n">error</span> <span class="o">=</span> <span class="n">e</span>
+                <span class="n">dead</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">msg</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)))</span>
+                <span class="k">break</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">dead</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">msg</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="sa">f</span><span class="s2">"gave up: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">))</span>
+        <span class="c1"># commit the offset only now, after success or dead-lettering</span>
+    <span class="k">return</span> <span class="n">dead</span><span class="p">,</span> <span class="n">waited</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">random</span><span class="o">.</span><span class="n">seed</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">db</span> <span class="o">=</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="s2">":memory:"</span><span class="p">)</span>
+    <span class="n">db</span><span class="o">.</span><span class="n">executescript</span><span class="p">(</span><span class="s2">"CREATE TABLE seen(id TEXT PRIMARY KEY);"</span>
+                     <span class="s2">"CREATE TABLE balance(total INT); INSERT INTO balance VALUES (0);"</span><span class="p">)</span>
+    <span class="n">msgs</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"m1"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">:</span> <span class="mi">10</span><span class="p">},</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"m2"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">:</span> <span class="mi">20</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"m1"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">:</span> <span class="mi">10</span><span class="p">},</span>                 <span class="c1"># redelivered duplicate</span>
+            <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"m3"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">:</span> <span class="kc">None</span><span class="p">},</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"m4"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">:</span> <span class="mi">5</span><span class="p">}]</span>
+    <span class="n">dead</span><span class="p">,</span> <span class="n">waited</span> <span class="o">=</span> <span class="n">consume</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">msgs</span><span class="p">,</span> <span class="n">failures</span><span class="o">=</span><span class="p">{</span><span class="s2">"m2"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"m4"</span><span class="p">:</span> <span class="mi">99</span><span class="p">})</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"balance:"</span><span class="p">,</span> <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"SELECT total FROM balance"</span><span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()[</span><span class="mi">0</span><span class="p">])</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"dead letters:"</span><span class="p">,</span> <span class="n">dead</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"backoff waited: </span><span class="si">{</span><span class="n">waited</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">s"</span><span class="p">)</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">balance: 30
+dead letters: [(&#x27;m3&#x27;, &#x27;amount missing&#x27;), (&#x27;m4&#x27;, &#x27;gave up: upstream timeout&#x27;)]
+backoff waited: 0.87s
+</pre></div>
+
+<p>The duplicate <code>m1</code> changes nothing because the dedupe record and the balance update commit together. <code>m3</code> can never succeed, so it goes straight to the dead-letter queue. A dead-letter queue is only useful with an owner, an alert and a replay tool.</p>
+<h2 id="the-outbox-pattern">The outbox pattern</h2>
+<p>Writing to a database and then publishing an event can fail between the two steps. Instead, write the event to an <code>outbox</code> table in the same transaction. A relay publishes it later. The relay may publish twice, so consumers must be idempotent.</p>
+<h2 id="consistency-trade-offs">Consistency trade-offs</h2>
+<p>During a network partition, a system must either refuse some requests or serve data that may be stale. Without a partition, there is still a trade-off between latency and consistency. Choose per operation: a payment needs a strong guarantee, while a "last viewed" list does not.</p>
+<p><strong>Caching</strong> adds another copy to keep right. Cache-aside with a time-to-live is a good default. Protect against stampedes by letting one request refresh a key while others wait or get the old value.</p>
+<h2 id="durable-workflows">Durable workflows</h2>
+<p>An agent run or data job may last hours, call many services and wait for a person. A workflow engine such as Temporal records each completed step in a history. After a crash, another worker replays that history and continues.</p>
+<ul>
+<li><strong>Workflow code must be deterministic</strong>, because it is replayed. Time, randomness and network calls belong in activities.</li>
+<li><strong>Activities can run more than once</strong>, so they must be idempotent.</li>
+<li><strong>Signals</strong> deliver outside events such as an approval.</li>
+<li><strong>Long activities send heartbeats</strong> so that a dead worker is detected.</li>
+<li><strong>Sagas</strong> undo completed steps with compensating actions when a later step fails.</li>
+</ul>
+<p>Graph frameworks with checkpointing, such as LangGraph, save agent state between nodes. That covers conversation state well. Use a workflow engine when you also need timers, retries and guarantees across many services.</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>How would you process each event exactly once?</summary><p>State the scope first. Delivery over an unreliable network is at-least-once if you want no loss. I would make the <em>effect</em> happen once: a unique event ID, recorded in the same transaction as the state change, with the offset committed afterwards.</p></details><details class='qa'><summary>Consumer lag is growing. What do you do?</summary><p>Check whether input grew or processing slowed. Look at lag per partition: one bad partition suggests a hot key or a poison message, and even lag suggests too little capacity. Then add consumers up to the partition count, batch downstream writes, or fix the slow dependency. Compare lag in time, not only in messages, with the freshness target.</p></details><details class='qa'><summary>When is a workflow engine too much?</summary><p>When the job is short, has one side effect and can restart from the beginning. A queue with an idempotent worker is simpler to run.</p></details>
+<h2 id="practice">Practice</h2><p>Extend the lab so the process crashes after the database commit but before the offset commit. Show that restarting gives the same balance.</p>
+</article>
+<button type="button" class="done" data-done="03" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="02-python-services.html">← Python services, APIs and SDKs</a><a rel="next" href="04-data-stores.html">SQL, NoSQL and data modelling →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

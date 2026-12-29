@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Technical leadership · learnAI</title>
+<meta name="description" content="Architecture decisions, influence without authority, mentoring and using AI coding tools responsibly.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html" aria-current=page>Technical leadership</a></li></ul></nav></details>
+<main id="main"><article>
+<h1>Technical leadership</h1><p class="lede">Architecture decisions, influence without authority, mentoring and using AI coding tools responsibly.</p>
+<p class="meta">5 min read. Core for: <a href="../roles.html#staff">Staff AI engineer</a>, <a href="../roles.html#inference">Inference engineering lead</a>, <a href="../roles.html#conversational">Conversational AI lead</a>, <a href="../roles.html#governance">AI governance architect</a>, <a href="../roles.html#automation">AI and automation leader</a></p>
+<h2 id="what-changes-at-staff-level-and-above">What changes at staff level and above</h2>
+<p>A senior engineer solves difficult problems. A staff or principal engineer makes sure the <em>right</em> problems are solved across teams, and that the solutions fit together. The work is still technical, and hands-on contribution keeps your judgement credible. More of the result arrives through other people.</p>
+<h2 id="turning-ambiguity-into-a-plan">Turning ambiguity into a plan</h2>
+<ol>
+<li>Write the problem in one paragraph, without naming a solution.</li>
+<li>Identify who is affected and how success will be measured.</li>
+<li>List constraints, assumptions and unknowns.</li>
+<li>Test the riskiest unknown with a small prototype.</li>
+<li>Propose options and recommend one.</li>
+<li>Split delivery into steps that are each useful alone.</li>
+</ol>
+<p>Be explicit about whether a prototype is to be thrown away. Moving to production adds security review, evaluation, observability, load testing, documentation and an owner.</p>
+<h2 id="decision-records">Decision records</h2>
+<div class="codehilite"><pre><span></span><code><span class="gh"># ADR 014: Use hybrid retrieval for the knowledge assistant</span>
+Status: accepted            Review: when the corpus passes 10M chunks
+<span class="gu">## Context</span>
+Vector search alone misses error codes, which are 30% of queries.
+<span class="gu">## Options</span>
+A. Vector only      B. Lexical only      C. Hybrid with rank fusion
+<span class="gu">## Decision</span>
+C. Recall@10 rose from 0.71 to 0.89 on 200 judged queries; p95 grew by 40 ms.
+<span class="gu">## Consequences</span>
+Two retrieval paths to tune. The search cluster becomes a critical dependency.
+</code></pre></div>
+
+<p>The figures are an example. Record the reasons and the rejected options, because future readers can already see what was built. Spend effort in proportion to how hard a decision is to reverse.</p>
+<h2 id="influence-without-authority">Influence without authority</h2>
+<ul>
+<li>Talk to each stakeholder before the meeting. A review should not be where people first hear an idea.</li>
+<li>Restate the other position until its owner agrees with your version.</li>
+<li>Agree on criteria before comparing options.</li>
+<li>Replace opinions with a small experiment when one is affordable.</li>
+<li>If people still disagree, name who decides and by when. Then commit, and note what would reopen the question.</li>
+<li>Give credit publicly, and make the shared path easier than the local one.</li>
+</ul>
+<p>Platforms win through adoption. A mandate without a good migration path produces workarounds.</p>
+<h2 id="working-with-product-and-business">Working with product and business</h2>
+<p>Translate in both directions. "Quantise the model" becomes "serve the same quality at a lower cost, after two weeks of checking". Give ranges with assumptions, not false precision. For AI work, promise a measurement date before you promise a quality level.</p>
+<h2 id="reviews-and-mentoring">Reviews and mentoring</h2>
+<p>In a design review, ask about failure modes, data ownership, rollout, rollback, cost and operation. Ask questions before offering answers. Mark which comments block and which are preferences.</p>
+<p>Mentor by sharing context and handing over real ownership. Agree on where help is available, let people make recoverable mistakes and discuss decisions afterwards. Sponsoring matters too: recommend people for visible work.</p>
+<p>Repeated review comments should become a linter rule, template or default. That raises standards without raising effort.</p>
+<h2 id="ai-assisted-engineering">AI-assisted engineering</h2>
+<p>Coding assistants make writing code faster, and make careful review more important.</p>
+<ul>
+<li><strong>Specify first.</strong> Write the behaviour, constraints and acceptance tests, then let the assistant implement.</li>
+<li><strong>Work in small changes</strong> that a person can really review. The author remains responsible for every line.</li>
+<li><strong>Check the likely failures</strong>: invented APIs or packages, missing error handling, weak concurrency, tests that repeat the implementation, and permissions wider than needed.</li>
+<li><strong>Verify by running</strong>, not by reading a confident summary.</li>
+<li><strong>Limit the agent's access</strong>: a sandbox, narrow credentials and no production secrets.</li>
+<li><strong>Measure outcomes</strong> such as lead time, defects and review load. Lines of code are not a benefit.</li>
+</ul>
+<p>Package what works: repository instructions, reusable skills and review checklists.</p>
+<h2 id="documentation-that-gets-used">Documentation that gets used</h2>
+<p>Separate tutorials, how-to guides, reference and explanation. A platform needs a quick start that works in ten minutes, a complete runnable example, limits stated honestly and a place to ask. Test the quick start in CI, because broken examples cost trust quickly.</p>
+<h2 id="interview-stories">Interview stories</h2>
+<p>Prepare six to eight real examples, each covering situation, your own decision, result with a number, and what you would do differently. Between them, cover:</p>
+<ul>
+<li>a decision made with incomplete information</li>
+<li>a disagreement you resolved, and one you lost</li>
+<li>a production incident</li>
+<li>a project you stopped</li>
+<li>someone you helped to grow</li>
+<li>a standard adopted by several teams</li>
+</ul>
+<p>Say "I" for what you did and "we" for what the team did.</p>
+<h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>Two senior engineers disagree on an architecture and work has stopped. What do you do?</summary><p>Meet each of them to understand what they are optimising for. The dispute is often about unstated priorities. Write down shared criteria, compare both options against them and test the claim that matters most. Set a decision date and owner, record the outcome, and make sure the person whose option was not chosen can see that their concerns are tracked.</p></details><details class='qa'><summary>How do you raise the bar without becoming a bottleneck?</summary><p>Put standards into templates, automated checks and examples. Teach others to run design reviews. Personally review only decisions that are hard to reverse or cross team boundaries.</p></details>
+<h2 id="practice">Practice</h2><p>Write a decision record for a choice you made last year. Include the option you rejected and what would make you change your mind.</p>
+</article>
+<button type="button" class="done" data-done="21" aria-pressed="false">Mark as done</button>
+<nav class="pager" aria-label="Previous and next"><a rel="prev" href="20-enterprise-automation.html">← Enterprise automation and AIOps</a><a href="../projects.html">Choose a project →</a></nav></main></div>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>
