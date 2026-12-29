@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheduling and speculative decoding · learnAI</title>
+<meta name="description" content="How an engine fills each step, what preemption costs, and why a draft model cannot change the output.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Scheduling and speculative decoding</h1><p class="lede">How an engine fills each step, what preemption costs, and why a draft model cannot change the output.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/13-inference.html">Inference engineering</a></p>
+<h2 id="one-engine-step">One engine step</h2>
+<p>A continuous-batching engine repeats a short cycle:</p>
+<div class="codehilite"><pre><span></span><code>1. give one token of work to every running request (decode)
+2. spend the remaining token budget on waiting prompts (chunked prefill)
+3. allocate cache blocks; if none are free, preempt a request
+4. run the model once for the whole mixed batch
+5. sample, stream the tokens, release finished requests
+</code></pre></div>
+
+<p>The <strong>token budget</strong> per step sets the main trade-off. A large one finishes prompts sooner and improves <a class="term" href="../lessons/10-observability.html">time to first token</a>. It also makes every step longer, which delays everyone's next token. A small one does the opposite.</p>
+<p>For a 6,000-token prompt with 2,048 tokens of budget left per step, prefill takes three steps. Other users see three slightly longer gaps, instead of one long freeze.</p>
+<h2 id="preemption">Preemption</h2>
+<p>When cache memory runs out, the engine evicts a request and usually recomputes it later, including the tokens already generated. The user sees a stream that stops and then continues. If this happens regularly, the engine has accepted more than it can hold. Admit fewer requests and let the rest wait <em>before</em> their first token.</p>
+<h2 id="speculative-decoding">Speculative decoding</h2>
+<p>A single sequence is limited by memory bandwidth, as <a href="../lessons/14-gpu.html">explained in the GPU lesson</a>. Checking five tokens costs little more than producing one, because the weights are read once either way. So a cheap draft guesses, and the large model checks.</p>
+<p>The rule for a draft token x is:</p>
+<div class="codehilite"><pre><span></span><code>accept with probability  min(1, target(x) / draft(x))
+if rejected, sample from  max(0, target − draft), normalised, and stop
+</code></pre></div>
+
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/speculative.py">labs/speculative.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""Speculative decoding: the draft changes the speed, never the distribution."""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
+
+<span class="n">TARGET</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">:</span> <span class="mf">0.1</span><span class="p">}</span>
+<span class="n">DRAFTS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"close"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="mf">0.5</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">:</span> <span class="mf">0.2</span><span class="p">},</span> <span class="s2">"poor"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="mf">0.1</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">:</span> <span class="mf">0.1</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">}}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">sample</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">rng</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">rng</span><span class="o">.</span><span class="n">choices</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="n">weights</span><span class="o">=</span><span class="n">p</span><span class="o">.</span><span class="n">values</span><span class="p">())[</span><span class="mi">0</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">verify</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="n">draft</span><span class="p">,</span> <span class="n">rng</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Accept with probability min(1, target/draft); otherwise sample the shortfall."""</span>
+    <span class="k">if</span> <span class="n">rng</span><span class="o">.</span><span class="n">random</span><span class="p">()</span> <span class="o">&lt;</span> <span class="nb">min</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">TARGET</span><span class="p">[</span><span class="n">token</span><span class="p">]</span> <span class="o">/</span> <span class="n">draft</span><span class="p">[</span><span class="n">token</span><span class="p">]):</span>
+        <span class="k">return</span> <span class="n">token</span><span class="p">,</span> <span class="kc">True</span>
+    <span class="n">residual</span> <span class="o">=</span> <span class="p">{</span><span class="n">t</span><span class="p">:</span> <span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">TARGET</span><span class="p">[</span><span class="n">t</span><span class="p">]</span> <span class="o">-</span> <span class="n">draft</span><span class="p">[</span><span class="n">t</span><span class="p">])</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">TARGET</span><span class="p">}</span>
+    <span class="k">return</span> <span class="n">sample</span><span class="p">(</span><span class="n">residual</span><span class="p">,</span> <span class="n">rng</span><span class="p">),</span> <span class="kc">False</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">generate</span><span class="p">(</span><span class="n">draft</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">rng</span><span class="p">):</span>
+    <span class="n">out</span><span class="p">,</span> <span class="n">passes</span> <span class="o">=</span> <span class="p">[],</span> <span class="mi">0</span>
+    <span class="k">while</span> <span class="nb">len</span><span class="p">(</span><span class="n">out</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">:</span>
+        <span class="n">passes</span> <span class="o">+=</span> <span class="mi">1</span>                                      <span class="c1"># one target pass checks k drafts</span>
+        <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">k</span><span class="p">):</span>
+            <span class="n">token</span><span class="p">,</span> <span class="n">accepted</span> <span class="o">=</span> <span class="n">verify</span><span class="p">(</span><span class="n">sample</span><span class="p">(</span><span class="n">draft</span><span class="p">,</span> <span class="n">rng</span><span class="p">),</span> <span class="n">draft</span><span class="p">,</span> <span class="n">rng</span><span class="p">)</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">token</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">accepted</span><span class="p">:</span>
+                <span class="k">break</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">sample</span><span class="p">(</span><span class="n">TARGET</span><span class="p">,</span> <span class="n">rng</span><span class="p">))</span>              <span class="c1"># bonus token when all are accepted</span>
+    <span class="k">return</span> <span class="n">out</span><span class="p">,</span> <span class="n">passes</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">rng</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">Random</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"target            "</span><span class="p">,</span> <span class="n">TARGET</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">draft</span> <span class="ow">in</span> <span class="n">DRAFTS</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">out</span><span class="p">,</span> <span class="n">passes</span> <span class="o">=</span> <span class="n">generate</span><span class="p">(</span><span class="n">draft</span><span class="p">,</span> <span class="mi">100_000</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">rng</span><span class="o">=</span><span class="n">rng</span><span class="p">)</span>
+        <span class="n">freq</span> <span class="o">=</span> <span class="p">{</span><span class="n">t</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">c</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">out</span><span class="p">),</span> <span class="mi">2</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">Counter</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">())}</span>
+        <span class="n">accept</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">TARGET</span><span class="p">[</span><span class="n">t</span><span class="p">],</span> <span class="n">draft</span><span class="p">[</span><span class="n">t</span><span class="p">])</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">TARGET</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">:</span><span class="s2">5</span><span class="si">}</span><span class="s2"> draft output "</span><span class="p">,</span> <span class="n">freq</span><span class="p">,</span>
+              <span class="sa">f</span><span class="s2">" acceptance=</span><span class="si">{</span><span class="n">accept</span><span class="si">:</span><span class="s2">.0%</span><span class="si">}</span><span class="s2">  tokens per target pass=</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">passes</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">target             {&#x27;a&#x27;: 0.6, &#x27;b&#x27;: 0.3, &#x27;c&#x27;: 0.1}
+close draft output  {&#x27;a&#x27;: 0.6, &#x27;b&#x27;: 0.3, &#x27;c&#x27;: 0.1}  acceptance=90%  tokens per target pass=4.09
+poor  draft output  {&#x27;a&#x27;: 0.6, &#x27;b&#x27;: 0.3, &#x27;c&#x27;: 0.1}  acceptance=30%  tokens per target pass=1.42
+</pre></div>
+
+<p>Both drafts give exactly the target's distribution. Only the speed differs. Where the draft proposes a token too often, some copies are rejected. Where it proposes a token too rarely, the replacement step fills the shortfall. The two corrections cancel precisely.</p>
+<h3 id="how-much-it-helps">How much it helps</h3>
+<p>With acceptance rate a and k draft tokens, the expected output of one target pass is:</p>
+<div class="codehilite"><pre><span></span><code>(1 − a^(k+1)) ÷ (1 − a)        a = 0.9, k = 4  →  4.1 tokens
+                               a = 0.3, k = 4  →  1.4 tokens
+</code></pre></div>
+
+<p>The speed-up is lower than this, because drafting takes time too. It also shrinks at high load: the GPU is then limited by compute, and rejected tokens are wasted work.</p>
+<h3 id="sources-of-drafts">Sources of drafts</h3>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Small model</td>
+<td>Flexible, needs extra memory</td>
+</tr>
+<tr>
+<td>Extra heads trained on the target</td>
+<td>High acceptance, needs training</td>
+</tr>
+<tr>
+<td>Copying from the prompt</td>
+<td>Free. Excellent for editing and summarising</td>
+</tr>
+</tbody>
+</table>
+<h2 id="structured-output">Structured output</h2>
+<p><a class="term" href="../lessons/01-llm-foundations.html">Constrained decoding</a> masks invalid tokens before sampling. When the grammar allows only one continuation, such as a fixed key name, the engine can emit it without running the model. The mask must be computed quickly, or it becomes the bottleneck at each step.</p>
+<h2 id="what-to-watch">What to watch</h2>
+<p>Running and waiting requests, cache use, preemptions, prefix-cache hit rate and draft acceptance rate. Together they explain most latency changes without a profiler.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>Speculative decoding improved your single-user test by 2×, but lowered throughput in production. Why? At production load the batch already fills the GPU. Disable it above a load threshold, or shorten the draft.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="attention-and-kv-cache.html">Attention and the KV cache</a>: Attention worked out by hand, why keys and values can be reused, and what the cache costs.</li><li><a href="queueing-and-capacity.html">Queueing and capacity</a>: Little's law, why latency explodes near full load, and what that means for replicas and autoscaling.</li><li><a href="gpu-rollouts.html">Rolling out models on Kubernetes</a>: A GPU rollout from pod request to safe rollback, with the timing, probes and failure modes explained.</li><li><a href="overload-and-retries.html">Overload, retries and cascading failure</a>: How a brief slowdown becomes an outage that does not end, and the controls that prevent it.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://docs.vllm.ai/en/latest/">vLLM documentation</a></li><li><a href="https://docs.sglang.io/">SGLang documentation</a></li><li><a href="https://arxiv.org/abs/2309.06180">Paged attention paper</a></li><li><a href="https://arxiv.org/abs/2211.17192">Speculative decoding paper</a></li><li><a href="https://arxiv.org/abs/2401.09670">Disaggregated serving paper</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="moe-and-disaggregation.html">← Distributed inference for large models</a><a rel="next" href="queueing-and-capacity.html">Queueing and capacity →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

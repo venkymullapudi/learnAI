@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP on the wire · learnAI</title>
+<meta name="description" content="The messages of the stateless protocol: discovery, a tool call, a request for more input, and safe retries.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>MCP on the wire</h1><p class="lede">The messages of the stateless protocol: discovery, a tool call, a request for more input, and safe retries.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/08-mcp.html">Model Context Protocol</a></p>
+<p>This page follows the <a href="https://modelcontextprotocol.io/specification/2026-07-28">2026-07-28 specification</a>. SDKs normally build these messages. Knowing them helps when you read logs or debug a <a class="term" href="../lessons/16-reliability.html">gateway</a>.</p>
+<h2 id="a-tool-call-over-http">A tool call over HTTP</h2>
+<div class="codehilite"><pre><span></span><code>POST /mcp
+Mcp-Method: tools/call
+Mcp-Name: refund_order
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"jsonrpc"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2.0"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">7</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"tools/call"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"params"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"refund_order"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"arguments"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"order_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"A7"</span><span class="p">,</span><span class="w"> </span><span class="nt">"amount"</span><span class="p">:</span><span class="w"> </span><span class="mi">40</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"_meta"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"io.modelcontextprotocol/protocolVersion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-07-28"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"io.modelcontextprotocol/clientCapabilities"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"elicitation"</span><span class="p">:</span><span class="w"> </span><span class="p">{}</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>The body carries everything the server needs, so any replica can answer. The two headers repeat the method and tool name, which lets a gateway route or limit calls without parsing the body. Other transport headers are left out here.</p>
+<h2 id="when-the-server-needs-an-answer">When the server needs an answer</h2>
+<p>Earlier versions let the server send its own request to the client. Now it returns an <em>interim result</em>:</p>
+<div class="codehilite"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"jsonrpc"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2.0"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">7</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"result"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"resultType"</span><span class="p">:</span><span class="w"> </span><span class="s2">"input_required"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"inputRequests"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"confirm"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"elicitation/create"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"params"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">"mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"form"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Refund 40 for order A7?"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"requestedSchema"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">,</span>
+<span class="w">            </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"ok"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"boolean"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
+<span class="w">            </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"ok"</span><span class="p">]</span>
+<span class="w">          </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">      </span><span class="p">}</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"requestState"</span><span class="p">:</span><span class="w"> </span><span class="s2">"opaque-signed-value"</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>The client asks the user, then sends the original call again with a <strong>new</strong> <code>id</code>, the answers and the unchanged <code>requestState</code>:</p>
+<div class="codehilite"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"jsonrpc"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2.0"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"tools/call"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"params"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"refund_order"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"arguments"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"order_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"A7"</span><span class="p">,</span><span class="w"> </span><span class="nt">"amount"</span><span class="p">:</span><span class="w"> </span><span class="mi">40</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"inputResponses"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"confirm"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"accept"</span><span class="p">,</span><span class="w"> </span><span class="nt">"content"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"ok"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"requestState"</span><span class="p">:</span><span class="w"> </span><span class="s2">"opaque-signed-value"</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>The required <code>_meta</code> fields are omitted from this second example to keep it short.</p>
+<p><code>requestState</code> passes through the client, so the server must treat it as untrusted. Sign it, give it an expiry, and bind it to the user and the original arguments. Otherwise a client could confirm 40 and submit 4,000.</p>
+<p>This is a confirmation by the <em>client's user</em>. If a different person must approve, or it may take days, create a pending request in your own system and return its ID.</p>
+<h2 id="state-across-calls">State across calls</h2>
+<p>There is no protocol session. A tool that needs continuity returns a handle:</p>
+<div class="codehilite"><pre><span></span><code>open_report(name)          → { "report_id": "r_81" }
+add_section(report_id, …)  → …
+publish(report_id)         → …
+</code></pre></div>
+
+<p>Check on <em>every</em> call that this user owns the handle. A guessed ID must not work.</p>
+<h2 id="lost-responses">Lost responses</h2>
+<p>A broken connection loses the response, and streams can no longer be resumed. The tool may already have run. The annotations <code>readOnlyHint</code> and <code>idempotentHint</code> help a client that trusts the server decide whether to retry. For a write, accept an explicit <a class="term" href="../lessons/03-distributed-systems.html">idempotency key</a> as an argument and return the earlier result for a repeat.</p>
+<h2 id="reading-an-error">Reading an error</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>404 for a method</td>
+<td>The server does not implement it</td>
+</tr>
+<tr>
+<td>400</td>
+<td>A required <code>_meta</code> field or capability is missing</td>
+</tr>
+<tr>
+<td>Unsupported protocol version</td>
+<td>Client and server share no revision</td>
+</tr>
+<tr>
+<td>Result with <code>isError: true</code></td>
+<td>The tool ran and failed. The model should see this</td>
+</tr>
+<tr>
+<td>401 or 403</td>
+<td>Wrong audience, or missing scope</td>
+</tr>
+</tbody>
+</table>
+<h2 id="check-yourself">Check yourself</h2>
+<p>Why should a server return its tools in a stable order? Tool definitions are placed near the start of the prompt. A changing order would invalidate the model's cached prefix on every request.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="agent-context.html">Agent state and context engineering</a>: What fills an agent's context, how errors compound over steps, and how to keep long tasks on course.</li><li><a href="async-streaming.html">Async execution, streaming and cancellation</a>: What the event loop does, how a token stream flows through a service, and why cancellation is the hard part.</li><li><a href="injection-case-study.html">Prompt injection, step by step</a>: An attack on a realistic assistant, what each defence catches, and designs that limit the damage.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://modelcontextprotocol.io/specification/2026-07-28">MCP specification</a></li><li><a href="https://modelcontextprotocol.io/specification/2026-07-28/server/tools">MCP tools</a></li><li><a href="https://a2a-protocol.org/latest/">A2A protocol</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="agent-context.html">← Agent state and context engineering</a><a rel="next" href="evaluation-statistics.html">Statistics for evaluation →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

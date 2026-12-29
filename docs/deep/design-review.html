@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A design review, worked through · learnAI</title>
+<meta name="description" content="A short proposal for an AI feature, the questions a strong reviewer asks, and how the decision changes.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>A design review, worked through</h1><p class="lede">A short proposal for an AI feature, the questions a strong reviewer asks, and how the decision changes.</p>
+<p class="meta">4 min read. Read first: <a href="../lessons/21-leadership.html">Technical leadership</a></p>
+<h2 id="the-proposal">The proposal</h2>
+<blockquote>
+<p>We will build an assistant that answers staff questions about internal policy. It will use a vector database and a large model. We estimate six weeks. Accuracy will be above 95%.</p>
+</blockquote>
+<p>It is clear and short, and typical of a first draft. Here is how a review improves it.</p>
+<h2 id="questions-about-the-problem">Questions about the problem</h2>
+<ul>
+<li><em>Who asks, how often, and what do they do today?</em> If 200 people ask 30 questions a day, a better search page may be enough.</li>
+<li><em>What happens when an answer is wrong?</em> A wrong canteen time and a wrong parental-leave rule have different costs.</li>
+<li><em>What does 95% mean?</em> On which questions, judged by whom, and does "I don't know" count?</li>
+</ul>
+<p>After discussion: 2,000 staff ask about 400 questions a day, each taking an average of 12 minutes to resolve. A wrong answer about leave or pay can cause real harm.</p>
+<h2 id="questions-about-the-design">Questions about the design</h2>
+<table>
+<thead>
+<tr>
+<th>Reviewer asks</th>
+<th>What it reveals</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>How are document permissions enforced?</td>
+<td>They were not considered</td>
+</tr>
+<tr>
+<td>What happens when two policies conflict?</td>
+<td>No effective dates in the data</td>
+</tr>
+<tr>
+<td>How will you know that it is getting worse?</td>
+<td>No evaluation or monitoring plan</td>
+</tr>
+<tr>
+<td>What if the model provider is down?</td>
+<td>No fallback</td>
+</tr>
+<tr>
+<td>What will it cost at full use?</td>
+<td>An estimate is needed</td>
+</tr>
+<tr>
+<td>Who owns it in a year?</td>
+<td>Nobody has been named</td>
+</tr>
+</tbody>
+</table>
+<p>Notice that no question is about which database is best. That choice is easy to change later. Permissions and ownership are not.</p>
+<h2 id="estimating-the-cost">Estimating the cost</h2>
+<div class="codehilite"><pre><span></span><code>400 questions × 6,000 input tokens  = 2.4 million input tokens a day
+400 questions × 300 output tokens   = 0.12 million output tokens a day
+</code></pre></div>
+
+<p>Multiply by current prices. For this volume, the model is likely to cost far less than the people who maintain the content and evaluation. The conclusion: use the better model, and spend the effort on content.</p>
+<h2 id="the-revised-proposal">The revised proposal</h2>
+<blockquote>
+<p><strong>Decision needed:</strong> approve a four-week pilot for leave and travel policy, for 200 staff.</p>
+<p><strong>Approach:</strong> <a class="term" href="../lessons/05-elasticsearch.html">hybrid search</a> with permission and date filters. Answers cite a source or decline. Pay questions go to a person.</p>
+<p><strong>Evidence:</strong> 150 judged questions, 30 of them unanswerable. Continue if at least 90% of answers are correct and no more than 2% are confidently wrong.</p>
+<p><strong>Stop if:</strong> fewer than 30% of pilot users return in week three.</p>
+<p><strong>Main risk:</strong> outdated documents. The policy team owns a weekly report of stale pages.</p>
+<p><strong>Rejected:</strong> <a class="term" href="../lessons/12-adaptation.html">fine-tuning</a>, because it gives no citations and updates slowly. A search page alone, because the answer usually needs two documents combined.</p>
+</blockquote>
+<p>It promises less and is more likely to succeed. Every claim can be checked, and the conditions for stopping were agreed while everyone was calm.</p>
+<h2 id="how-the-reviewer-behaved">How the reviewer behaved</h2>
+<ul>
+<li>Asked before advising, and started with the problem.</li>
+<li>Separated <strong>blocking</strong> issues (permissions, ownership) from <strong>suggestions</strong> (database, layout).</li>
+<li>Offered to help with the hardest part, the evaluation set.</li>
+<li>Wrote down the decision, the reasons and the date to look again.</li>
+</ul>
+<h2 id="when-you-disagree">When you disagree</h2>
+<p>State the other view first, then the specific risk, the evidence and the cheapest test that would settle it: "You want to launch to everyone, because a pilot delays the benefit. My concern is wrong pay answers. If we exclude pay and judge 50 live answers a day for two weeks, I would support a full launch."</p>
+<p>If the decision goes the other way, support it publicly, and make sure that the signal you were worried about is being measured.</p>
+<h2 id="reversible-or-not">Reversible or not</h2>
+<table>
+<thead>
+<tr>
+<th>Easy to reverse, decide quickly</th>
+<th>Hard to reverse, slow down</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Prompt, model, <a class="term" href="../deep/retrieval-quality.html">chunk size</a></td>
+<td>Public API shape</td>
+</tr>
+<tr>
+<td>Internal library</td>
+<td>Data collected without consent</td>
+</tr>
+<tr>
+<td>Dashboard layout</td>
+<td>Tenant isolation model</td>
+</tr>
+<tr>
+<td>Pilot group</td>
+<td>Identifiers shared across teams</td>
+</tr>
+</tbody>
+</table>
+<h2 id="check-yourself">Check yourself</h2>
+<p>You have ten minutes to review a design. What do you ask? What is the worst thing it can do, how will we notice, and how do we undo it?</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="overload-and-retries.html">Overload, retries and cascading failure</a>: How a brief slowdown becomes an outage that does not end, and the controls that prevent it.</li><li><a href="policy-as-code.html">Policy as code for AI systems</a>: Designing the data, decisions and enforcement points that make approval and runtime agree.</li><li><a href="safe-remediation.html">Safe automation and measuring its value</a>: The control loop behind self-healing systems, how automation makes incidents worse, and how to measure what it saves.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://adr.github.io/">Architecture decision records</a></li><li><a href="https://staffeng.com/">Staff engineer guides</a></li><li><a href="https://diataxis.fr/">Diátaxis: structuring documentation</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="safe-remediation.html">← Safe automation and measuring its value</a><a href="../projects.html">Choose a project →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

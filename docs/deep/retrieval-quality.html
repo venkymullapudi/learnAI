@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnosing retrieval quality · learnAI</title>
+<meta name="description" content="One failing question followed through every stage, with fusion worked by hand and ways to fix chunking and ranking.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Diagnosing retrieval quality</h1><p class="lede">One failing question followed through every stage, with fusion worked by hand and ways to fix chunking and ranking.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/06-rag.html">Retrieval-augmented generation</a></p>
+<h2 id="one-question-five-possible-failures">One question, five possible failures</h2>
+<blockquote>
+<p>"Can a part-time employee carry over unused leave?"</p>
+</blockquote>
+<p>The answer is in a policy: a general rule in section 4, and an exception for part-time staff in a table in section 9.</p>
+<table>
+<thead>
+<tr>
+<th>Where it can fail</th>
+<th>What you see in the trace</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Parsing</td>
+<td>The table became loose words</td>
+<td>A parser that understands tables</td>
+</tr>
+<tr>
+<td>Chunking</td>
+<td>The row lost its column headers</td>
+<td>Repeat headers in each chunk</td>
+</tr>
+<tr>
+<td>Retrieval</td>
+<td>Section 9 is not in the top 100</td>
+<td><a class="term" href="../lessons/05-elasticsearch.html">Hybrid search</a>, query rewriting</td>
+</tr>
+<tr>
+<td>Ranking</td>
+<td>It is at position 34</td>
+<td><a class="term" href="../lessons/06-rag.html">Reranker</a>, or keep more candidates</td>
+</tr>
+<tr>
+<td>Generation</td>
+<td>It was in the prompt, but only section 4 was used</td>
+<td>Ask for exceptions, reduce noise</td>
+</tr>
+</tbody>
+</table>
+<p>Read the trace from the top, and stop at the first stage where the evidence disappears. Fixing a later stage cannot help.</p>
+<h2 id="fusion-by-hand">Fusion by hand</h2>
+<p>Reciprocal rank fusion scores each document as the sum of <code>1 / (60 + rank)</code>:</p>
+<div class="codehilite"><pre><span></span><code>             lexical rank   vector rank   score
+document A        1             10        1/61 + 1/70 = 0.0307
+document B        3              3        1/63 + 1/63 = 0.0317   ← first
+document C        2          not found    1/62        = 0.0161
+</code></pre></div>
+
+<p>Agreement between methods beats one excellent rank. That is usually right, but it hurts exact identifiers, which only lexical search finds. For those, detect the pattern and boost or search directly.</p>
+<h2 id="chunks-that-stand-alone">Chunks that stand alone</h2>
+<p>A reader given only the chunk should understand it. This one fails:</p>
+<div class="codehilite"><pre><span></span><code>It does not apply to them unless approved in advance.
+</code></pre></div>
+
+<p>Add the document title and heading path to the text <em>before embedding</em>. Some teams also have a model write one sentence of context per chunk. That costs one call per chunk at indexing time, and must be measured like any other change.</p>
+<p>Choose size by experiment. Small chunks match precisely and lose context. Large ones dilute the embedding, because one vector must represent several topics. Parent-child retrieval avoids choosing.</p>
+<h2 id="how-a-reranker-differs">How a reranker differs</h2>
+<p>An embedding model compresses the document <em>before</em> it has seen the question. A cross-encoder reads both together, so it can notice that "unless" reverses the meaning. Its cost grows with every candidate, which is why it follows a cheap first stage.</p>
+<p>Recall before the reranker sets the ceiling. If the evidence is in the top 100 for 85% of questions, no reranker can take the final answer above 85%.</p>
+<h2 id="conflicting-and-outdated-sources">Conflicting and outdated sources</h2>
+<p>Two versions of a policy look nearly identical to an embedding model. Filter by effective date and status in the query. If sources truly conflict, the answer should say so and cite both.</p>
+<h2 id="a-repair-loop">A repair loop</h2>
+<ol>
+<li>Collect 50 failures and label each with its first failing stage.</li>
+<li>Fix the most common stage.</li>
+<li>Measure that stage's own metric, then the final answer.</li>
+<li>Add the cases to the <a class="term" href="../lessons/09-evaluation.html">golden set</a>.</li>
+</ol>
+<h2 id="check-yourself">Check yourself</h2>
+<p>Recall@50 is 0.92, but the final answers are right only 70% of the time. Where do you look? After retrieval: ranking within the context limit, then generation. Retrieval is responsible for at most 8 points of the 30.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="vector-indexes.html">How vector indexes work</a>: Graph search step by step, the recall and speed trade-off, quantisation, and why filters make it harder.</li><li><a href="evaluation-statistics.html">Statistics for evaluation</a>: Confidence intervals, sample size, paired tests, correcting a judge's errors and common traps.</li><li><a href="injection-case-study.html">Prompt injection, step by step</a>: An attack on a realistic assistant, what each defence catches, and designs that limit the damage.</li><li><a href="lora-and-preference-tuning.html">Inside LoRA and preference tuning</a>: Why a low-rank update is enough, how to size and train one, and what DPO optimises.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://arxiv.org/abs/2005.11401">The original RAG paper</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="vector-indexes.html">← How vector indexes work</a><a rel="next" href="agent-context.html">Agent state and context engineering →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

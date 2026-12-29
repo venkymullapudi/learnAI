@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Async execution, streaming and cancellation · learnAI</title>
+<meta name="description" content="What the event loop does, how a token stream flows through a service, and why cancellation is the hard part.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Async execution, streaming and cancellation</h1><p class="lede">What the event loop does, how a token stream flows through a service, and why cancellation is the hard part.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/02-python-services.html">Python services, APIs and SDKs</a></p>
+<h2 id="what-the-event-loop-does">What the event loop does</h2>
+<p>An event loop runs one task until it reaches an <code>await</code> that is not ready. It then runs another. Tasks are not interrupted, so any code without an <code>await</code> holds the loop.</p>
+<div class="codehilite"><pre><span></span><code>time →
+task A  run ─ await socket ·············· run
+task B             run ─ await database ········ run
+task C                        run ──────────────────── CPU work, everyone waits
+</code></pre></div>
+
+<p>This gives two rules. State changed between two <code>await</code> points is safe from other tasks on the same loop. State read before an <code>await</code> and written after it is not, because another task may have changed it.</p>
+<h2 id="the-path-of-a-token">The path of a token</h2>
+<div class="codehilite"><pre><span></span><code>engine → gateway → your service → proxy → browser
+</code></pre></div>
+
+<p>Every stage has a buffer. If the browser reads slowly, buffers fill backwards. Two failures are common:</p>
+<ul>
+<li><strong>Buffering proxies</strong> hold the response until it is complete, so streaming appears broken. Disable response buffering for that route.</li>
+<li><strong>Unbounded queues</strong> between producer and consumer hide a slow reader until memory runs out. Use a bounded queue, so the producer waits.</li>
+</ul>
+<h2 id="cancellation">Cancellation</h2>
+<p>When a user closes the page, generation should stop. In asyncio, cancelling a task raises <code>CancelledError</code> at its current <code>await</code>. Clean up and let it continue upwards:</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">relay</span><span class="p">(</span><span class="n">upstream</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="n">idle_timeout</span><span class="o">=</span><span class="mi">30</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Forward chunks until the stream ends, goes quiet or the client leaves."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+            <span class="n">chunk</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">wait_for</span><span class="p">(</span><span class="n">anext</span><span class="p">(</span><span class="n">upstream</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="n">idle_timeout</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">chunk</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span> <span class="s2">"complete"</span>
+            <span class="k">await</span> <span class="n">send</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="k">await</span> <span class="n">upstream</span><span class="o">.</span><span class="n">aclose</span><span class="p">()</span>        <span class="c1"># runs on success, error and cancellation</span>
+</code></pre></div>
+
+<p>Common mistakes:</p>
+<ul>
+<li>Catching <code>CancelledError</code> and carrying on, which makes a task impossible to stop.</li>
+<li>Leaving out the <code>finally</code>, so the upstream request keeps using a GPU.</li>
+<li>Cancelling in the middle of a write that is not <a class="term" href="../lessons/03-distributed-systems.html">idempotent</a>. Finish it or record its state.</li>
+</ul>
+<h2 id="structured-concurrency">Structured concurrency</h2>
+<p><code>asyncio.TaskGroup</code> (Python 3.11 and later) ties tasks to a block. If one fails, the others are cancelled and the block waits for them. Nothing is left running unnoticed. Use <code>gather(..., return_exceptions=True)</code> when you want partial results instead.</p>
+<h2 id="timeouts-for-generated-text">Timeouts for generated text</h2>
+<p>One total timeout is a poor fit, because a long answer is not a failure. Use three:</p>
+<table>
+<thead>
+<tr>
+<th>Timeout</th>
+<th>Catches</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Connect</td>
+<td>Dead host</td>
+</tr>
+<tr>
+<td>First token</td>
+<td>Overload or a stuck queue</td>
+</tr>
+<tr>
+<td>Idle, between chunks</td>
+<td>A stream that has stalled</td>
+</tr>
+</tbody>
+</table>
+<h2 id="errors-after-streaming-has-started">Errors after streaming has started</h2>
+<p>The status code has already been sent, so an error must travel as an event in the stream. Define a final event that marks success. A client that never receives it knows that the answer is incomplete.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>A service calls <code>time.sleep(1)</code> once per request and handles 50 requests at a time. How long does the last one wait? About 50 seconds, because the sleeps run one after another on a single loop.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="durable-execution.html">Durable execution and replay</a>: How a workflow survives a crash, why its code must be deterministic, and where duplicates can still occur.</li><li><a href="mcp-messages.html">MCP on the wire</a>: The messages of the stateless protocol: discovery, a tool call, a request for more input, and safe retries.</li><li><a href="back-pressure.html">Back-pressure and memory in Go and Rust</a>: Bounded pipelines, cancellation that reaches the GPU, and what the garbage collector or ownership costs you.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://docs.python.org/3/library/asyncio-task.html">Python asyncio tasks</a></li><li><a href="https://fastapi.tiangolo.com/">FastAPI</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="attention-and-kv-cache.html">← Attention and the KV cache</a><a rel="next" href="durable-execution.html">Durable execution and replay →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

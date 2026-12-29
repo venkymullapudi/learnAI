@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Durable execution and replay · learnAI</title>
+<meta name="description" content="How a workflow survives a crash, why its code must be deterministic, and where duplicates can still occur.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Durable execution and replay</h1><p class="lede">How a workflow survives a crash, why its code must be deterministic, and where duplicates can still occur.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/03-distributed-systems.html">Distributed systems and durable workflows</a> and <a href="../lessons/07-agents.html">Agents and orchestration</a></p>
+<h2 id="the-idea">The idea</h2>
+<p>Ordinary programs keep progress in memory. A durable workflow writes the result of each step to a history. After a crash, another worker runs the same code from the top. Completed steps return their recorded results instead of running again, until the code reaches the first step that has no record.</p>
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/durable_replay.py">labs/durable_replay.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""Durable execution in miniature: record each result, then replay after a crash."""</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Crash</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+    <span class="k">pass</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Context</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">history</span><span class="p">,</span> <span class="n">crash_after</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">history</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">position</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">crash_after</span> <span class="o">=</span> <span class="n">history</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">crash_after</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">activity</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">):</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">position</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">history</span><span class="p">):</span>            <span class="c1"># replay: reuse the recorded result</span>
+            <span class="n">recorded</span><span class="p">,</span> <span class="n">result</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">history</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">position</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">recorded</span> <span class="o">!=</span> <span class="n">name</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"non-deterministic: history has </span><span class="si">{</span><span class="n">recorded</span><span class="si">}</span><span class="s2">, code ran </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">result</span> <span class="o">=</span> <span class="n">fn</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">history</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">name</span><span class="p">,</span> <span class="n">result</span><span class="p">))</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">history</span><span class="p">)</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">crash_after</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">Crash</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">position</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">return</span> <span class="n">result</span>
+
+
+<span class="n">calls</span> <span class="o">=</span> <span class="p">[]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">step</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+    <span class="n">calls</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">value</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">workflow</span><span class="p">(</span><span class="n">ctx</span><span class="p">):</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">activity</span><span class="p">(</span><span class="s2">"load_order"</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="s2">"load_order"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"A7"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">:</span> <span class="mi">40</span><span class="p">})</span>
+    <span class="n">ctx</span><span class="o">.</span><span class="n">activity</span><span class="p">(</span><span class="s2">"refund"</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="s2">"refund"</span><span class="p">,</span> <span class="n">order</span><span class="p">[</span><span class="s2">"amount"</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">ctx</span><span class="o">.</span><span class="n">activity</span><span class="p">(</span><span class="s2">"notify"</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="s2">"notify"</span><span class="p">,</span> <span class="s2">"sent"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">edited_workflow</span><span class="p">(</span><span class="n">ctx</span><span class="p">):</span>                                <span class="c1"># deployed while runs are in flight</span>
+    <span class="n">ctx</span><span class="o">.</span><span class="n">activity</span><span class="p">(</span><span class="s2">"check_fraud"</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="s2">"check_fraud"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">workflow</span><span class="p">(</span><span class="n">ctx</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">history</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">workflow</span><span class="p">(</span><span class="n">Context</span><span class="p">(</span><span class="n">history</span><span class="p">,</span> <span class="n">crash_after</span><span class="o">=</span><span class="mi">2</span><span class="p">))</span>
+    <span class="k">except</span> <span class="n">Crash</span> <span class="k">as</span> <span class="n">at</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"worker died after:"</span><span class="p">,</span> <span class="n">at</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"resumed, result:"</span><span class="p">,</span> <span class="n">workflow</span><span class="p">(</span><span class="n">Context</span><span class="p">(</span><span class="n">history</span><span class="p">)))</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"activities executed:"</span><span class="p">,</span> <span class="n">calls</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">edited_workflow</span><span class="p">(</span><span class="n">Context</span><span class="p">(</span><span class="n">history</span><span class="p">))</span>
+    <span class="k">except</span> <span class="ne">RuntimeError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"unsafe deploy:"</span><span class="p">,</span> <span class="n">error</span><span class="p">)</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">worker died after: refund
+resumed, result: sent
+activities executed: [&#x27;load_order&#x27;, &#x27;refund&#x27;, &#x27;notify&#x27;]
+unsafe deploy: non-deterministic: history has load_order, code ran check_fraud
+</pre></div>
+
+<p>The refund ran once, although the workflow function ran twice. The last line shows the main hazard: code that changes while runs are in progress no longer matches their history.</p>
+<h2 id="why-workflow-code-must-be-deterministic">Why workflow code must be deterministic</h2>
+<p>Replay only works if the code makes the same decisions each time. These break it:</p>
+<ul>
+<li>reading the clock or a random number directly</li>
+<li>calling a network service outside a recorded step</li>
+<li>iterating over a collection with no fixed order</li>
+<li>reading configuration that may have changed</li>
+</ul>
+<p>An LLM call is non-deterministic, so it is always a recorded step. On replay, the workflow reuses the <em>original</em> answer and follows the same path.</p>
+<h2 id="the-gap-that-remains">The gap that remains</h2>
+<p>A step does two things: it has an effect, and it records that effect. A crash between them is unavoidable.</p>
+<div class="codehilite"><pre><span></span><code>call payment API ──► succeeded ──► ✗ crash ──► result never recorded
+                                               retry calls the API again
+</code></pre></div>
+
+<p>No engine can close this gap for an external system. The external call needs an <a class="term" href="../lessons/03-distributed-systems.html">idempotency key</a> derived from the workflow and step, so the second call returns the first result. That is why "exactly once" really means <em>at-least-once execution with an idempotent effect</em>.</p>
+<h2 id="changing-code-safely">Changing code safely</h2>
+<ol>
+<li><strong>Version branches.</strong> Old runs follow the old path, and new runs the new one.</li>
+<li><strong>Pinned workers.</strong> Each run finishes on the build that started it.</li>
+<li><strong>Drain.</strong> Stop new runs, let old ones finish, then deploy. This only suits short workflows.</li>
+</ol>
+<p>Test a change by replaying saved production histories against the new code before you deploy.</p>
+<h2 id="waiting-for-days">Waiting for days</h2>
+<p>A timer or an approval is another entry in the history, so a waiting workflow uses no thread. History grows with every step, though. Long-running loops should periodically start a fresh run that carries over only the current state.</p>
+<h2 id="compensation">Compensation</h2>
+<p>When step 4 of 5 fails permanently, undo the earlier steps in reverse. A compensation is a new action, not a rollback: a refund does not erase the charge. Each compensation must be idempotent too, and some actions, such as a sent email, cannot be undone. Put those last.</p>
+<h2 id="checkpoints-or-a-workflow-engine">Checkpoints or a workflow engine?</h2>
+<p>Agent frameworks save <em>state</em> after each node. Workflow engines save <em>events</em> and add timers, retries, task routing and visibility. Saving state is simpler, and enough when one service owns the whole run.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>An agent records its result after sending an email and crashes between the two. What does the user see, and what prevents it? They see two emails, unless the provider accepts an idempotency key or the send goes through an outbox that removes duplicates.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="async-streaming.html">Async execution, streaming and cancellation</a>: What the event loop does, how a token stream flows through a service, and why cancellation is the hard part.</li><li><a href="isolation-and-indexes.html">Transaction isolation and index design</a>: Race conditions that survive a transaction, how each isolation level treats them, and how a B-tree answers a query.</li><li><a href="overload-and-retries.html">Overload, retries and cascading failure</a>: How a brief slowdown becomes an outage that does not end, and the controls that prevent it.</li><li><a href="mcp-messages.html">MCP on the wire</a>: The messages of the stateless protocol: discovery, a tool call, a request for more input, and safe retries.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://kafka.apache.org/documentation/">Kafka documentation</a></li><li><a href="https://docs.temporal.io/workflows">Temporal workflows</a></li><li><a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Timeouts, retries and backoff with jitter</a></li><li><a href="https://www.anthropic.com/engineering/building-effective-agents">Building effective agents</a></li><li><a href="https://docs.langchain.com/oss/python/langgraph/overview">LangGraph</a></li><li><a href="https://pydantic.dev/docs/ai/overview/">Pydantic AI</a></li><li><a href="https://arxiv.org/abs/2210.03629">The ReAct paper</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="async-streaming.html">← Async execution, streaming and cancellation</a><a rel="next" href="isolation-and-indexes.html">Transaction isolation and index design →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

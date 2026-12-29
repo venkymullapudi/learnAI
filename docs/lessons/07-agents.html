@@ -11,7 +11,7 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html" aria-current=page>Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
 <main id="main"><article>
@@ -151,7 +151,7 @@ stopped: step limit
 <li><strong>Limits</strong> on steps, tokens, time and money. Reaching one ends the run cleanly with a reason.</li>
 <li><strong>Validation</strong> that returns a useful error, so the model can correct itself.</li>
 <li><strong>Approval</strong> before any write.</li>
-<li><strong>Idempotency keys</strong>, so replaying a run does not repeat an effect.</li>
+<li><strong><a class="term" href="../lessons/03-distributed-systems.html">Idempotency keys</a></strong>, so replaying a run does not repeat an effect.</li>
 <li><strong>A checkpoint</strong> after every step, so a crash resumes instead of restarting.</li>
 </ul>
 <p>The key here is built from the run, step and call. If a run resumes from a checkpoint, the same step produces the same key. If the model might propose a differently worded call, derive the key from the business action instead, such as "refund for order A7".</p>
@@ -199,6 +199,7 @@ stopped: step limit
 </tbody>
 </table>
 <p>Context is limited and attention is imperfect, so more is not better. Summarise old turns, drop bulky tool output once used, and load instructions only when needed. Long-term memory needs provenance, expiry, user deletion and protection from poisoning: text from an untrusted page must not become a saved fact.</p>
+<p class="deeper"><strong>In depth:</strong> <a href="../deep/agent-context.html">Agent state and context engineering</a>. What fills an agent's context, how errors compound over steps, and how to keep long tasks on course.</p>
 <h2 id="several-agents">Several agents</h2>
 <p>Use more than one agent when subtasks need separate context, different permissions or parallel work. A <strong>supervisor</strong> delegates and combines results. A <strong>handoff</strong> transfers the whole conversation to a specialist. Each extra agent adds tokens, latency and places to lose information. Pass structured task descriptions, not whole transcripts, and set limits for the group as well as for each agent.</p>
 <h2 id="choosing-a-framework">Choosing a framework</h2>
@@ -231,7 +232,7 @@ stopped: step limit
 <td>A maintained loop with tools, permissions and context handling</td>
 </tr>
 <tr>
-<td>A workflow engine underneath</td>
+<td>A <a class="term" href="../deep/durable-execution.html">workflow engine</a> underneath</td>
 <td>Runs that last hours or cross many services</td>
 </tr>
 </tbody>
@@ -239,6 +240,8 @@ stopped: step limit
 <p>Keep tools, prompts and evaluations independent of the framework, so changing it is a contained piece of work.</p>
 <h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>How do you stop an agent from looping?</summary><p>Set hard limits on steps, time and cost. Detect repeated identical calls and tell the model that they did not help. Return errors that explain the fix. When a limit is reached, return partial progress or hand over to a person. Then study the trace, because looping usually points to a poor tool or an impossible task.</p></details><details class='qa'><summary>How do you add human approval without holding a process open?</summary><p>Save the state and the exact proposed action, notify the reviewer and stop. The decision arrives as an event and resumes the run. Bind the approval to those exact arguments and give it an expiry. Re-check preconditions before executing, because the world may have changed.</p></details><details class='qa'><summary>When should you not build an agent?</summary><p>When the steps are known, errors are expensive and hard to detect, or a query and a rule already solve it. A deterministic workflow is cheaper, faster and easier to test.</p></details>
 <h2 id="practice">Practice</h2><p>Give the lab a tool that fails half the time. Make the agent recover within its limits, and prove that no refund is ever issued twice.</p>
+<h2 id="deeper">Go deeper</h2><h3>In-depth pages</h3><ul><li><a href="../deep/durable-execution.html">Durable execution and replay</a>: How a workflow survives a crash, why its code must be deterministic, and where duplicates can still occur.</li><li><a href="../deep/agent-context.html">Agent state and context engineering</a>: What fills an agent's context, how errors compound over steps, and how to keep long tasks on course.</li></ul>
+<h3>Related lessons</h3><ul><li><a href="08-mcp.html">Model Context Protocol</a>: giving agents tools</li><li><a href="03-distributed-systems.html">Distributed systems and durable workflows</a>: durable workflows underneath</li><li><a href="09-evaluation.html">Evaluating AI systems</a>: grading outcomes and trajectories</li><li><a href="11-security.html">Security and guardrails</a>: limiting what an agent can do</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://www.anthropic.com/engineering/building-effective-agents">Building effective agents</a></li><li><a href="https://docs.langchain.com/oss/python/langgraph/overview">LangGraph</a></li><li><a href="https://pydantic.dev/docs/ai/overview/">Pydantic AI</a></li><li><a href="https://arxiv.org/abs/2210.03629">The ReAct paper</a></li></ul>
 </article>
 <button type="button" class="done" data-done="07" aria-pressed="false">Mark as done</button>
 <nav class="pager" aria-label="Previous and next"><a rel="prev" href="06-rag.html">← Retrieval-augmented generation</a><a rel="next" href="08-mcp.html">Model Context Protocol →</a></nav></main></div>

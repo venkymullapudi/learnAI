@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent state and context engineering · learnAI</title>
+<meta name="description" content="What fills an agent&#x27;s context, how errors compound over steps, and how to keep long tasks on course.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Agent state and context engineering</h1><p class="lede">What fills an agent's context, how errors compound over steps, and how to keep long tasks on course.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/07-agents.html">Agents and orchestration</a></p>
+<h2 id="why-long-tasks-fail">Why long tasks fail</h2>
+<p>If each step succeeds 95% of the time and nothing is corrected, a 20-step task succeeds <code>0.95²⁰ = 36%</code> of the time. At 99% per step it is 82%.</p>
+<p>So there are three ways to improve: make steps more reliable, use fewer of them, or <em>detect and repair</em> errors. The third is what makes agents practical. A test run, a schema check or reading back the changed record turns a silent error into one the model can fix.</p>
+<h2 id="what-fills-the-context">What fills the context</h2>
+<div class="codehilite"><pre><span></span><code>system instructions      1,500 tokens   every step
+tool definitions         6,000          every step
+conversation and plan    2,000          grows slowly
+tool results            40,000          grows fast    ← usually the problem
+</code></pre></div>
+
+<p>The whole context is sent again on every step. Twenty steps that each add 2,000 tokens to a base of 10,000 process <code>20 × 10,000 + 2,000 × (0 + 1 + … + 19) = 580,000</code> input tokens. Prompt caching lowers the price, but not the distraction.</p>
+<h2 id="techniques-in-the-order-to-try-them">Techniques, in the order to try them</h2>
+<ol>
+<li><strong>Return less.</strong> Give a tool a <code>fields</code> or <code>limit</code> argument, and return an ID for the full record.</li>
+<li><strong>Clear stale results.</strong> Replace an old tool result with a one-line note after it has been used.</li>
+<li><strong>Write it down.</strong> Keep the plan, decisions and open questions in a file or state object, and reload them.</li>
+<li><strong>Compact.</strong> Summarise older turns near a threshold. Preserve goals, constraints, decisions, exact identifiers and unresolved errors.</li>
+<li><strong>Delegate.</strong> Give a sub-agent a clean context for a search, and take back only the conclusion.</li>
+</ol>
+<p>Changing early messages breaks the cached prefix, so clear or compact occasionally in larger steps, not a little on every turn.</p>
+<h2 id="state-is-not-the-transcript">State is not the transcript</h2>
+<p>Keep two things apart:</p>
+<ul>
+<li><strong>State</strong>: typed fields that code relies on, such as <code>order_id</code>, <code>approved</code> and <code>attempts</code>.</li>
+<li><strong>Messages</strong>: text for the model.</li>
+</ul>
+<p>If a refund limit exists only in the conversation, the model can forget it. If it is in state and checked by the tool, it cannot.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
+
+<span class="nd">@dataclass</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">RunState</span><span class="p">:</span>
+    <span class="n">goal</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">plan</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">facts</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>      <span class="c1"># with the source of each</span>
+    <span class="n">approvals</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>  <span class="c1"># action hash -&gt; reviewer</span>
+    <span class="n">steps_left</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">20</span>
+</code></pre></div>
+
+<h2 id="several-agents-what-gets-lost">Several agents: what gets lost</h2>
+<p>Each handoff is a summary, and a summary drops details. Pass the goal, constraints, known facts with their sources, the expected output format and a budget. Parallel agents work well for <em>reading</em>. Parallel <em>writing</em> leads to conflicting assumptions, so give one agent ownership of the final result.</p>
+<h2 id="evaluating-the-trajectory">Evaluating the trajectory</h2>
+<p>Besides the outcome, record wasted steps, repeated calls, errors recovered from and tokens per successful task. If one tool causes most of the retries, improve its description before you change the model.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>An agent follows a constraint for ten steps, then violates it. What do you suspect first? The constraint was lost in compaction or buried under tool output. Move it into state and enforce it in code.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="mcp-messages.html">MCP on the wire</a>: The messages of the stateless protocol: discovery, a tool call, a request for more input, and safe retries.</li><li><a href="durable-execution.html">Durable execution and replay</a>: How a workflow survives a crash, why its code must be deterministic, and where duplicates can still occur.</li><li><a href="evaluation-statistics.html">Statistics for evaluation</a>: Confidence intervals, sample size, paired tests, correcting a judge's errors and common traps.</li><li><a href="injection-case-study.html">Prompt injection, step by step</a>: An attack on a realistic assistant, what each defence catches, and designs that limit the damage.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://www.anthropic.com/engineering/building-effective-agents">Building effective agents</a></li><li><a href="https://docs.langchain.com/oss/python/langgraph/overview">LangGraph</a></li><li><a href="https://pydantic.dev/docs/ai/overview/">Pydantic AI</a></li><li><a href="https://arxiv.org/abs/2210.03629">The ReAct paper</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="retrieval-quality.html">← Diagnosing retrieval quality</a><a rel="next" href="mcp-messages.html">MCP on the wire →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

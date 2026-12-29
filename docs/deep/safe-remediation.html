@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safe automation and measuring its value · learnAI</title>
+<meta name="description" content="The control loop behind self-healing systems, how automation makes incidents worse, and how to measure what it saves.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Safe automation and measuring its value</h1><p class="lede">The control loop behind self-healing systems, how automation makes incidents worse, and how to measure what it saves.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/20-enterprise-automation.html">Enterprise automation and AIOps</a></p>
+<h2 id="remediation-is-a-control-loop">Remediation is a control loop</h2>
+<div class="codehilite"><pre><span></span><code>observe → decide → act → observe again
+</code></pre></div>
+
+<p>Control loops fail in known ways, and automation inherits them:</p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Example</th>
+<th>Guard</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Acting on stale data</td>
+<td>Restarting a host that has recovered</td>
+<td>Check again just before acting</td>
+</tr>
+<tr>
+<td>Acting faster than the effect appears</td>
+<td>Adding hosts every minute while each takes five to start</td>
+<td>Cooldown longer than the delay</td>
+</tr>
+<tr>
+<td>Two loops in conflict</td>
+<td>One adds hosts, one removes idle hosts</td>
+<td>One owner per setting</td>
+</tr>
+<tr>
+<td>A wrong sensor</td>
+<td>Monitoring fails, so everything looks down</td>
+<td>Stop when many targets fail together</td>
+</tr>
+</tbody>
+</table>
+<p>The last row is the most dangerous. If 40% of hosts suddenly look unhealthy, the <em>monitoring</em> is probably broken. A fault that affects one host is a candidate for automation. A fault that affects everything needs a person.</p>
+<h2 id="limiting-the-damage">Limiting the damage</h2>
+<ul>
+<li><strong>Scope</strong>: act on one host, then a few, then more, and verify between groups.</li>
+<li><strong>Rate</strong>: a maximum per hour across <em>all</em> runbooks, not for each one.</li>
+<li><strong>Capacity floor</strong>: never take the pool below what current users need.</li>
+<li><strong>Kill switch</strong>: one control that stops all automation, tested regularly.</li>
+<li><strong>Audit</strong>: what was seen, decided and done, and the result.</li>
+</ul>
+<h2 id="earning-autonomy">Earning autonomy</h2>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>The system</th>
+<th>Promote when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Suggests</td>
+<td>Suggestions match what engineers did, over many cases</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Acts after approval</td>
+<td>Approvals are rarely changed, and fixes work</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Acts, then reports</td>
+<td>Success stays high, and harm is near zero</td>
+</tr>
+</tbody>
+</table>
+<p>Use numbers. With 60 successes and no failures, the true failure rate could still be about 5% (the <code>3 / n</code> rule in <a href="evaluation-statistics.html">statistics for evaluation</a>). For a harmless fix that is fine. For one that disconnects users it is not. Return to a lower level after a failure or a platform change.</p>
+<h2 id="where-a-language-model-fits">Where a language model fits</h2>
+<p>It is good at reading messy evidence: grouping tickets, summarising logs, finding a similar incident, suggesting a <a class="term" href="../lessons/16-reliability.html">runbook</a>. It should <em>choose from</em> tested runbooks with validated parameters, not write new commands to run in production. Log text can contain instructions planted by an attacker, so treat it as untrusted.</p>
+<h2 id="a-worked-example-slow-logons">A worked example: slow logons</h2>
+<ol>
+<li><strong>Measure each phase</strong>: authentication, profile load, policy, application start. One total number cannot be acted on.</li>
+<li><strong>Find the pattern</strong>: perhaps 70% of slow logons involve a profile above 5 GB.</li>
+<li><strong>Test the cause</strong>: clean 50 randomly chosen large profiles, and compare them with 50 left alone.</li>
+<li><strong>Automate</strong>: clean caches when the user is signed out, keep a backup and verify the next logon.</li>
+<li><strong>Prevent</strong>: limit what is stored in the profile, so that the runbook is needed less.</li>
+</ol>
+<p>The best remediation is one that you can later remove.</p>
+<h2 id="did-it-save-anything">Did it save anything?</h2>
+<p>Tickets often fall for other reasons, such as a quiet season or a new version. Compare with a group that did not get the automation:</p>
+<div class="codehilite"><pre><span></span><code>effect = (after − before) in the automated group
+       − (after − before) in the comparison group
+</code></pre></div>
+
+<p>If tickets fell by 30 per 1,000 users where automation ran, and by 12 elsewhere, the effect is 18, not 30. This is <em>difference in differences</em>. It assumes that both groups would otherwise have followed the same trend, so choose similar sites.</p>
+<p>Then value it carefully. Eighteen tickets at 15 minutes each is 4.5 hours. That is capacity returned to a team, and it becomes a cash saving only if spending actually falls. Subtract the time spent maintaining the automation.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>A runbook succeeds 99% of the time and runs 2,000 times a month. Is it ready for full autonomy? That is 20 failures a month. It depends on what a failure does and whether it is noticed and reversed automatically.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="agent-context.html">Agent state and context engineering</a>: What fills an agent's context, how errors compound over steps, and how to keep long tasks on course.</li><li><a href="overload-and-retries.html">Overload, retries and cascading failure</a>: How a brief slowdown becomes an outage that does not end, and the controls that prevent it.</li><li><a href="policy-as-code.html">Policy as code for AI systems</a>: Designing the data, decisions and enforcement points that make approval and runtime agree.</li><li><a href="design-review.html">A design review, worked through</a>: A short proposal for an AI feature, the questions a strong reviewer asks, and how the decision changes.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://learn.microsoft.com/en-us/azure/virtual-desktop/">Azure Virtual Desktop</a></li><li><a href="https://learn.microsoft.com/en-us/powershell/scripting/overview">PowerShell</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="policy-as-code.html">← Policy as code for AI systems</a><a rel="next" href="design-review.html">A design review, worked through →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

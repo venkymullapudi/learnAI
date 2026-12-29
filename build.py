@@ -15,6 +15,7 @@ from pygments.formatters import HtmlFormatter
 ROOT = pathlib.Path(__file__).parent
 OUT = ROOT / "docs"
 REPO = "https://github.com/venkymullapudi/learnAI"
+LINKS = json.loads((ROOT / "content/links.json").read_text())
 ROLES = json.loads((ROOT / "content/roles.json").read_text())
 
 
@@ -34,6 +35,62 @@ def lab(match):
 
 def code(path):
     return md("```python\n" + path.read_text() + "```")
+
+
+def load_deep():
+    pages = []
+    for path in sorted((ROOT / "content/deep").glob("*.md")):
+        head, body = path.read_text().split("\n\n", 1)
+        meta = dict(line.split(": ", 1) for line in head.splitlines())
+        pages.append({**meta, "slug": path.stem, "lessons": meta["lessons"].split(", "), "body": body,
+                      "minutes": max(3, round(len(re.sub(r"```.*?```", "", body, flags=re.S).split()) / 180))})
+    return sorted(pages, key=lambda d: d["lessons"][0])
+
+
+def crosslink(page_html, here, up, by_id):
+    """Link the first mention of each known term in running text to the page that explains it."""
+    seen_targets, skip, out = {here}, [], []
+    terms = sorted(LINKS["terms"], key=len, reverse=True)
+    pattern = re.compile(r"(?<![\w/-])(" + "|".join(map(re.escape, terms)) + r")(?![\w-])", re.I)
+    lookup = {t.lower(): v for t, v in LINKS["terms"].items()}
+
+    def link(m):
+        target = lookup[m[1].lower()]
+        if target in seen_targets or m[1].lower() in LINKS["not_here"].get(here, []):
+            return m[1]
+        seen_targets.add(target)
+        href = f"{target}.html" if target.startswith("deep/") else f"lessons/{by_id[target]['slug']}.html"
+        return f'<a class="term" href="{up}{href}">{m[1]}</a>'
+
+    for part in re.split(r"(<[^>]+>)", page_html):
+        tag = re.match(r"<(/?)(a|code|pre|h[1-6]|summary|th|button)\b", part)
+        if tag:
+            skip.pop() if tag[1] else skip.append(tag[2])
+        out.append(part if skip or part.startswith("<") else pattern.sub(link, part))
+    return "".join(out)
+
+
+def references(ids):
+    items = [f'<li><a href="{u}">{html.escape(t)}</a></li>' for i in ids for t, u in LINKS["refs"][i]]
+    return f'<h3>Official documentation and papers</h3><ul>{"".join(items)}</ul>' if items else ""
+
+
+def callout(d, up="../"):
+    return (f'<p class="deeper"><strong>In depth:</strong> <a href="{up}deep/{d["slug"]}.html">{d["title"]}</a>. '
+            f'{d["summary"]}</p>')
+
+
+def insert_callouts(body, lesson_id, deep_by_slug):
+    """Place each in-depth link at the end of the section it expands on."""
+    for slug, (owner, heading) in LINKS["inline"].items():
+        if owner != lesson_id:
+            continue
+        start = re.search(rf"<h([23])[^>]*>{re.escape(heading)}</h\1>", body)
+        assert start, f"{lesson_id}: no section called {heading}"
+        after = re.search(r"<h[23]\b", body[start.end():])
+        at = start.end() + after.start() if after else len(body)
+        body = body[:at] + callout(deep_by_slug[slug]) + "\n" + body[at:]
+    return body
 
 
 def load():
@@ -57,7 +114,7 @@ def questions(qa):
 def page(path, title, body, desc, current=""):
     up = "../" * path.count("/")
     nav = "".join(f'<a href="{up}{href}"{" aria-current=page" if current == href else ""}>{name}</a>' for href, name in
-                  [("index.html", "Lessons"), ("roles.html", "Roles"), ("projects.html", "Projects"),
+                  [("index.html", "Lessons"), ("roles.html", "Roles"), ("deep.html", "In depth"), ("projects.html", "Projects"),
                    ("questions.html", "Questions"), ("calculator.html", "GPU calculator")])
     full = title if title.startswith("learnAI") else f"{title} · learnAI"
     (OUT / path).parent.mkdir(parents=True, exist_ok=True)
@@ -85,6 +142,13 @@ def page(path, title, body, desc, current=""):
 def build():
     lessons = load()
     by_id = {x["id"]: x for x in lessons}
+    deep = load_deep()
+    deep_by_slug = {d["slug"]: d for d in deep}
+    assert deep_by_slug.keys() == LINKS["inline"].keys()
+    assert all(d["lessons"][0] == LINKS["inline"][d["slug"]][0] for d in deep)
+    assert LINKS["related"].keys() == LINKS["refs"].keys() == by_id.keys()
+    for target in LINKS["terms"].values():
+        assert target in by_id or target[5:] in deep_by_slug, target
     groups = list(dict.fromkeys(x["group"] for x in lessons))
     for role in ROLES:
         assert not set(role["core"]) & set(role["support"]) and set(role["core"] + role["support"]) <= by_id.keys()
@@ -115,6 +179,9 @@ def build():
     for i, x in enumerate(lessons):
         body = md(re.sub(r"\{\{lab:(\w+)\}\}", lab, x["main"]))
         assert "{{lab" not in body
+        body = insert_callouts(crosslink(body, x["id"], "../", by_id), x["id"], deep_by_slug)
+        mine = "".join(f'<li><a href="../deep/{d["slug"]}.html">{d["title"]}</a>: {d["summary"]}</li>' for d in deep if x["id"] in d["lessons"])
+        related = "".join(f'<li><a href="{by_id[i]["slug"]}.html">{by_id[i]["title"]}</a>: {why}</li>' for i, why in LINKS["related"][x["id"]].items())
         side = ""
         for g in groups:
             side += f"<p>{g}</p><ul>" + "".join(
@@ -131,9 +198,37 @@ def build():
 {body}
 <h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p>{questions(x['qa'])}
 <h2 id="practice">Practice</h2>{md(x['practice'])}
+<h2 id="deeper">Go deeper</h2><h3>In-depth pages</h3><ul>{mine}</ul>
+<h3>Related lessons</h3><ul>{related}</ul>{references([x['id']])}
 </article>
 <button type="button" class="done" data-done="{x['id']}" aria-pressed="false">Mark as done</button>
 <nav class="pager" aria-label="Previous and next">{prev}{nxt}</nav></main></div>""", x["summary"])
+
+    # In-depth pages
+    for i, d in enumerate(deep):
+        body = crosslink(md(re.sub(r"\{\{lab:(\w+)\}\}", lab, d["body"])), f"deep/{d['slug']}", "../", by_id)
+        back = " and ".join(f'<a href="../lessons/{by_id[n]["slug"]}.html">{by_id[n]["title"]}</a>' for n in d["lessons"])
+        near = [n for n in dict.fromkeys(k for l in d["lessons"] for k in LINKS["related"][l]) if n not in d["lessons"]]
+        others = [o for n in near for o in deep if o["lessons"][0] == n][:4]
+        more = "".join(f'<li><a href="{o["slug"]}.html">{o["title"]}</a>: {o["summary"]}</li>' for o in others)
+        prev = f'<a rel="prev" href="{deep[i-1]["slug"]}.html">← {deep[i-1]["title"]}</a>' if i else "<span></span>"
+        nxt = f'<a rel="next" href="{deep[i+1]["slug"]}.html">{deep[i+1]["title"]} →</a>' if i + 1 < len(deep) else '<a href="../projects.html">Choose a project →</a>'
+        page(f"deep/{d['slug']}.html", d["title"], f"""
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>{d['title']}</h1><p class="lede">{d['summary']}</p>
+<p class="meta">{d['minutes']} min read. Read first: {back}</p>
+{body}
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul>{more}</ul>{references(d['lessons'])}
+</article><nav class="pager" aria-label="Previous and next">{prev}{nxt}</nav></main>""", d["summary"])
+    index = ""
+    for g in groups:
+        rows = "".join(f'<li><a href="deep/{d["slug"]}.html">{d["title"]}</a><p>{d["summary"]}</p>'
+                       f'<span class="min">{d["minutes"]} min, builds on <a href="lessons/{by_id[d["lessons"][0]]["slug"]}.html">{by_id[d["lessons"][0]]["title"]}</a></span></li>'
+                       for d in deep if by_id[d["lessons"][0]]["group"] == g)
+        index += f'<section class="group"><h2>{g}</h2><ol>{rows}</ol></section>'
+    page("deep.html", "In depth", f"""<main id="main" class="wide"><h1>In depth</h1>
+<p class="lede">One concept per page, with worked numbers, failure cases and questions to check yourself. Read the matching lesson first.</p>{index}</main>""",
+         "In-depth explanations of the key concepts in AI engineering.", "deep.html")
 
     # Roles
     head = "".join(f'<th scope="col"><a href="#{r["id"]}">{r["name"]}</a></th>' for r in ROLES)
@@ -158,9 +253,16 @@ def build():
 <div class="tracks">{tracks}</div></main>""", "Which AI engineering skills each role needs, and what to study first.", "roles.html")
 
     # Projects, questions, calculator
-    page("projects.html", "Projects", f'<main id="main"><h1>Projects</h1>{md((ROOT / "content/projects.md").read_text())}</main>',
+    projects = crosslink(md((ROOT / "content/projects.md").read_text()), "", "", by_id)
+    for name, ids in LINKS["projects"].items():
+        lessons_html = ", ".join(f'<a href="lessons/{by_id[n]["slug"]}.html">{by_id[n]["title"]}</a>' for n in ids)
+        deep_html = ", ".join(f'<a href="deep/{d["slug"]}.html">{d["title"]}</a>' for d in deep if d["lessons"][0] in ids)
+        heading = re.search(rf"<h2[^>]*>{name}</h2>", projects)
+        projects = (projects[:heading.end()] + f'<p class="deeper"><strong>Learn first:</strong> {lessons_html}.<br>'
+                    f'<strong>In depth:</strong> {deep_html}.</p>' + projects[heading.end():])
+    page("projects.html", "Projects", f'<main id="main"><h1>Projects</h1>{projects}</main>',
          "Six portfolio projects for AI engineering roles.", "projects.html")
-    allq = "".join(f'<h2><a href="lessons/{x["slug"]}.html">{x["title"]}</a></h2>{questions(x["qa"])}' for x in lessons)
+    allq = "".join(f'<h2><a href="lessons/{x["slug"]}.html">{x["title"]}</a></h2>{questions(x["qa"])}<p class="min">In depth: ' + ", ".join(f'<a href="deep/{d["slug"]}.html">{d["title"]}</a>' for d in deep if d["lessons"][0] == x["id"]) + "</p>" for x in lessons)
     total = sum(len(x["qa"]) for x in lessons)
     page("questions.html", "Interview questions", f"""<main id="main"><h1>Interview questions</h1>
 <p class="lede">{total} questions with model answers. Use them to check your reasoning, not as scripts to memorise.</p>
@@ -178,7 +280,7 @@ def build():
                                           + "\n@media (prefers-color-scheme: dark) {\n" + dark + "\n}\n")
     (OUT / "assets/app.js").write_text((ROOT / "content/app.js").read_text())
     (OUT / ".nojekyll").write_text("")
-    print(f"{len(lessons)} lessons, {total} questions, {len(ROLES)} roles")
+    print(f"{len(lessons)} lessons, {len(deep)} in-depth pages, {total} questions, {len(ROLES)} roles")
 
 
 if __name__ == "__main__":

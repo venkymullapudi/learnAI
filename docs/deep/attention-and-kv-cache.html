@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attention and the KV cache · learnAI</title>
+<meta name="description" content="Attention worked out by hand, why keys and values can be reused, and what the cache costs.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Attention and the KV cache</h1><p class="lede">Attention worked out by hand, why keys and values can be reused, and what the cache costs.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/01-llm-foundations.html">How LLMs work</a></p>
+<h2 id="attention-by-hand">Attention by hand</h2>
+<p>Take one query, three earlier tokens and a dimension of 2:</p>
+<div class="codehilite"><pre><span></span><code>q  = [1, 0]
+k1 = [1, 0]   k2 = [0, 1]   k3 = [1, 1]
+
+dot products     q·k      = 1, 0, 1
+scale by √2               = 0.707, 0, 0.707
+softmax                   = 0.401, 0.198, 0.401
+output = 0.401·v1 + 0.198·v2 + 0.401·v3
+</code></pre></div>
+
+<p>The query matches k1 and k3 equally, so the output is mostly a blend of v1 and v3. Token 2 still contributes, because softmax never gives exactly zero.</p>
+<h2 id="why-scale-by-d">Why scale by √d</h2>
+<p>If the entries of q and k are independent with variance 1, their dot product has variance d. At d = 128 the typical score is about ±11. Softmax over scores that far apart puts nearly all the weight on one token, and its gradient almost vanishes. Dividing by √d brings the variance back to 1.</p>
+<h2 id="why-the-cache-is-valid">Why the cache is valid</h2>
+<p>The causal mask means that token 5 never sees token 6. Adding a new token therefore cannot change the keys and values of earlier ones, at any layer. They can be stored and reused exactly.</p>
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/kv_cache.py">labs/kv_cache.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""One attention head, with and without a KV cache: same output, far less work."""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+
+<span class="n">D</span> <span class="o">=</span> <span class="mi">8</span>
+<span class="n">rng</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">Random</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">matrix</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span> <span class="p">[[</span><span class="n">rng</span><span class="o">.</span><span class="n">gauss</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.4</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">D</span><span class="p">)]</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">D</span><span class="p">)]</span>
+<span class="n">WQ</span><span class="p">,</span> <span class="n">WK</span><span class="p">,</span> <span class="n">WV</span> <span class="o">=</span> <span class="n">matrix</span><span class="p">(),</span> <span class="n">matrix</span><span class="p">(),</span> <span class="n">matrix</span><span class="p">()</span>
+<span class="n">projections</span> <span class="o">=</span> <span class="mi">0</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">project</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+    <span class="k">global</span> <span class="n">projections</span>
+    <span class="n">projections</span> <span class="o">+=</span> <span class="mi">1</span>
+    <span class="k">return</span> <span class="p">[</span><span class="nb">sum</span><span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="n">b</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">w</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">attend</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">keys</span><span class="p">,</span> <span class="n">values</span><span class="p">):</span>
+    <span class="n">scores</span> <span class="o">=</span> <span class="p">[</span><span class="nb">sum</span><span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="n">b</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">k</span><span class="p">))</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">D</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">]</span>
+    <span class="n">top</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">scores</span><span class="p">)</span>
+    <span class="n">weights</span> <span class="o">=</span> <span class="p">[</span><span class="n">math</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">s</span> <span class="o">-</span> <span class="n">top</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">scores</span><span class="p">]</span>        <span class="c1"># subtract max for stability</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">weights</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[</span><span class="nb">sum</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">v</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">w</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">weights</span><span class="p">,</span> <span class="n">values</span><span class="p">))</span> <span class="o">/</span> <span class="n">total</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">D</span><span class="p">)]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">without_cache</span><span class="p">(</span><span class="n">tokens</span><span class="p">):</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">tokens</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>                  <span class="c1"># recompute the whole prefix</span>
+        <span class="n">keys</span> <span class="o">=</span> <span class="p">[</span><span class="n">project</span><span class="p">(</span><span class="n">WK</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">tokens</span><span class="p">[:</span><span class="n">t</span><span class="p">]]</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="p">[</span><span class="n">project</span><span class="p">(</span><span class="n">WV</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">tokens</span><span class="p">[:</span><span class="n">t</span><span class="p">]]</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">attend</span><span class="p">(</span><span class="n">project</span><span class="p">(</span><span class="n">WQ</span><span class="p">,</span> <span class="n">tokens</span><span class="p">[</span><span class="n">t</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]),</span> <span class="n">keys</span><span class="p">,</span> <span class="n">values</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">with_cache</span><span class="p">(</span><span class="n">tokens</span><span class="p">):</span>
+    <span class="n">keys</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="n">out</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[],</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">tokens</span><span class="p">:</span>                                     <span class="c1"># only the new token is projected</span>
+        <span class="n">keys</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">project</span><span class="p">(</span><span class="n">WK</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
+        <span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">project</span><span class="p">(</span><span class="n">WV</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">attend</span><span class="p">(</span><span class="n">project</span><span class="p">(</span><span class="n">WQ</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">keys</span><span class="p">,</span> <span class="n">values</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">tokens</span> <span class="o">=</span> <span class="p">[[</span><span class="n">rng</span><span class="o">.</span><span class="n">gauss</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">D</span><span class="p">)]</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">64</span><span class="p">)]</span>
+    <span class="n">slow</span> <span class="o">=</span> <span class="n">without_cache</span><span class="p">(</span><span class="n">tokens</span><span class="p">)</span>
+    <span class="n">n_slow</span><span class="p">,</span> <span class="n">projections</span> <span class="o">=</span> <span class="n">projections</span><span class="p">,</span> <span class="mi">0</span>
+    <span class="n">fast</span> <span class="o">=</span> <span class="n">with_cache</span><span class="p">(</span><span class="n">tokens</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"identical outputs:"</span><span class="p">,</span> <span class="n">slow</span> <span class="o">==</span> <span class="n">fast</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"projections without cache: </span><span class="si">{</span><span class="n">n_slow</span><span class="si">}</span><span class="s2">, with cache: </span><span class="si">{</span><span class="n">projections</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">identical outputs: True
+projections without cache: 4224, with cache: 192
+</pre></div>
+
+<p>The outputs are identical. Without the cache, the number of projections grows with the square of the length. With it, growth is linear.</p>
+<p>The same fact explains <strong>prefix caching</strong>: two prompts that begin with the same tokens share the same keys and values up to the first difference. One changed token early in the prompt invalidates everything after it.</p>
+<h2 id="what-the-cache-costs">What the cache costs</h2>
+<p>For a model with 32 layers, a head dimension of 128 and 16-bit values:</p>
+<table>
+<thead>
+<tr>
+<th>Variant</th>
+<th>KV heads</th>
+<th>Cache per token</th>
+<th>At 8,192 tokens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Multi-head</td>
+<td>32</td>
+<td>512 KiB</td>
+<td>4 GiB</td>
+</tr>
+<tr>
+<td>Grouped-query</td>
+<td>8</td>
+<td>128 KiB</td>
+<td>1 GiB</td>
+</tr>
+<tr>
+<td>Multi-query</td>
+<td>1</td>
+<td>16 KiB</td>
+<td>128 MiB</td>
+</tr>
+</tbody>
+</table>
+<p>Grouped-query attention holds four times as many requests in the same memory as multi-head attention. That is why it became common.</p>
+<h2 id="what-the-cache-does-not-remove">What the cache does not remove</h2>
+<p>Each decode step still reads every cached key and value, so attention work per token grows with context length. Long contexts slow decode gradually. They also cost memory for the whole life of the request, including while it waits on a slow client.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<ul>
+<li>Why can an encoder that attends in both directions not use this cache while text is being added?</li>
+<li>A timestamp sits at the start of a 6,000-token system prompt. How much of the prompt can be reused between requests?</li>
+</ul>
+<p>The answers: every new token would change the earlier representations, and almost none, because everything after the timestamp differs.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="moe-and-disaggregation.html">Distributed inference for large models</a>: How parallel layouts communicate, what MoE changes, and the arithmetic behind separating prefill from decode.</li><li><a href="speculative-decoding.html">Scheduling and speculative decoding</a>: How an engine fills each step, what preemption costs, and why a draft model cannot change the output.</li><li><a href="retrieval-quality.html">Diagnosing retrieval quality</a>: One failing question followed through every stage, with fusion worked by hand and ways to fix chunking and ranking.</li><li><a href="lora-and-preference-tuning.html">Inside LoRA and preference tuning</a>: Why a low-rank update is enough, how to size and train one, and what DPO optimises.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a></li><li><a href="https://arxiv.org/abs/2305.13245">Grouped-query attention</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><span></span><a rel="next" href="async-streaming.html">Async execution, streaming and cancellation →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

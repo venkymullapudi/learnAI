@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How vector indexes work · learnAI</title>
+<meta name="description" content="Graph search step by step, the recall and speed trade-off, quantisation, and why filters make it harder.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>How vector indexes work</h1><p class="lede">Graph search step by step, the recall and speed trade-off, quantisation, and why filters make it harder.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/05-elasticsearch.html">Elasticsearch and vector search</a></p>
+<h2 id="the-problem">The problem</h2>
+<p>Comparing a query with 10 million vectors of 768 dimensions takes 7.7 billion multiplications. An approximate index checks a small fraction and accepts that it may miss some neighbours. <strong>Recall</strong> measures how many of the true nearest results it finds.</p>
+<h2 id="searching-a-graph">Searching a graph</h2>
+<p>Connect each vector to its near neighbours. To search, start anywhere, look at the neighbours, move to the closest and repeat. Keep a list of the best <code>ef</code> results seen, and stop when the next candidate is worse than all of them.</p>
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/graph_search.py">labs/graph_search.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""Approximate nearest neighbours on a graph: the idea at the base layer of HNSW."""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">heapq</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">dist</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">):</span>
+    <span class="k">return</span> <span class="nb">sum</span><span class="p">((</span><span class="n">x</span> <span class="o">-</span> <span class="n">y</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">build</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="n">rng</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Exact m-nearest links plus a few random long ones. HNSW builds this incrementally."""</span>
+    <span class="n">graph</span> <span class="o">=</span> <span class="p">{</span><span class="n">i</span><span class="p">:</span> <span class="nb">set</span><span class="p">()</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">points</span><span class="p">))}</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">points</span><span class="p">):</span>
+        <span class="n">near</span> <span class="o">=</span> <span class="n">heapq</span><span class="o">.</span><span class="n">nsmallest</span><span class="p">(</span><span class="n">m</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">points</span><span class="p">)),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">j</span><span class="p">:</span> <span class="n">dist</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">points</span><span class="p">[</span><span class="n">j</span><span class="p">]))</span>
+        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="p">[</span><span class="o">*</span><span class="n">near</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="o">*</span><span class="n">rng</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">points</span><span class="p">)),</span> <span class="mi">2</span><span class="p">)]:</span>
+            <span class="n">graph</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">j</span><span class="p">)</span>
+            <span class="n">graph</span><span class="p">[</span><span class="n">j</span><span class="p">]</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">graph</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">search</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">graph</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">ef</span><span class="p">,</span> <span class="n">start</span><span class="o">=</span><span class="mi">0</span><span class="p">):</span>
+    <span class="n">first</span> <span class="o">=</span> <span class="p">(</span><span class="n">dist</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">points</span><span class="p">[</span><span class="n">start</span><span class="p">]),</span> <span class="n">start</span><span class="p">)</span>
+    <span class="n">seen</span><span class="p">,</span> <span class="n">frontier</span><span class="p">,</span> <span class="n">best</span> <span class="o">=</span> <span class="p">{</span><span class="n">start</span><span class="p">},</span> <span class="p">[</span><span class="n">first</span><span class="p">],</span> <span class="p">[(</span><span class="o">-</span><span class="n">first</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">start</span><span class="p">)]</span>
+    <span class="k">while</span> <span class="n">frontier</span><span class="p">:</span>
+        <span class="n">d</span><span class="p">,</span> <span class="n">i</span> <span class="o">=</span> <span class="n">heapq</span><span class="o">.</span><span class="n">heappop</span><span class="p">(</span><span class="n">frontier</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">best</span><span class="p">)</span> <span class="o">==</span> <span class="n">ef</span> <span class="ow">and</span> <span class="n">d</span> <span class="o">&gt;</span> <span class="o">-</span><span class="n">best</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]:</span>
+            <span class="k">break</span>                                        <span class="c1"># nothing left can improve the list</span>
+        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">graph</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">-</span> <span class="n">seen</span><span class="p">:</span>
+            <span class="n">seen</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">j</span><span class="p">)</span>
+            <span class="n">dj</span> <span class="o">=</span> <span class="n">dist</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">points</span><span class="p">[</span><span class="n">j</span><span class="p">])</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">best</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">ef</span> <span class="ow">or</span> <span class="n">dj</span> <span class="o">&lt;</span> <span class="o">-</span><span class="n">best</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]:</span>
+                <span class="n">heapq</span><span class="o">.</span><span class="n">heappush</span><span class="p">(</span><span class="n">frontier</span><span class="p">,</span> <span class="p">(</span><span class="n">dj</span><span class="p">,</span> <span class="n">j</span><span class="p">))</span>
+                <span class="n">heapq</span><span class="o">.</span><span class="n">heappush</span><span class="p">(</span><span class="n">best</span><span class="p">,</span> <span class="p">(</span><span class="o">-</span><span class="n">dj</span><span class="p">,</span> <span class="n">j</span><span class="p">))</span>
+                <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">best</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">ef</span><span class="p">:</span>
+                    <span class="n">heapq</span><span class="o">.</span><span class="n">heappop</span><span class="p">(</span><span class="n">best</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">i</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">((</span><span class="o">-</span><span class="n">d</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">d</span><span class="p">,</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">best</span><span class="p">)[:</span><span class="n">k</span><span class="p">]],</span> <span class="nb">len</span><span class="p">(</span><span class="n">seen</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">rng</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">Random</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>
+    <span class="n">points</span> <span class="o">=</span> <span class="p">[[</span><span class="n">rng</span><span class="o">.</span><span class="n">gauss</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">12</span><span class="p">)]</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1500</span><span class="p">)]</span>
+    <span class="n">graph</span> <span class="o">=</span> <span class="n">build</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">m</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">rng</span><span class="o">=</span><span class="n">rng</span><span class="p">)</span>
+    <span class="n">queries</span> <span class="o">=</span> <span class="p">[[</span><span class="n">rng</span><span class="o">.</span><span class="n">gauss</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">12</span><span class="p">)]</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">50</span><span class="p">)]</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"exact search compares all"</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">points</span><span class="p">),</span> <span class="s2">"vectors"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">ef</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">40</span><span class="p">,</span> <span class="mi">160</span><span class="p">):</span>
+        <span class="n">hits</span> <span class="o">=</span> <span class="n">visited</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">queries</span><span class="p">:</span>
+            <span class="n">truth</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">heapq</span><span class="o">.</span><span class="n">nsmallest</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">points</span><span class="p">)),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">i</span><span class="p">:</span> <span class="n">dist</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">points</span><span class="p">[</span><span class="n">i</span><span class="p">])))</span>
+            <span class="n">found</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">search</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">graph</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="n">ef</span><span class="p">)</span>
+            <span class="n">hits</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">truth</span> <span class="o">&amp;</span> <span class="nb">set</span><span class="p">(</span><span class="n">found</span><span class="p">))</span>
+            <span class="n">visited</span> <span class="o">+=</span> <span class="n">n</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ef=</span><span class="si">{</span><span class="n">ef</span><span class="si">:</span><span class="s2">3</span><span class="si">}</span><span class="s2">  recall@10=</span><span class="si">{</span><span class="n">hits</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">500</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">  compared=</span><span class="si">{</span><span class="n">visited</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">50</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">exact search compares all 1500 vectors
+ef= 10  recall@10=0.88  compared=193
+ef= 40  recall@10=1.00  compared=485
+ef=160  recall@10=1.00  compared=1087
+</pre></div>
+
+<p>A larger <code>ef</code> finds more and compares more. The data here is small and random, so compare the <em>trend</em>, not the numbers, with a real index.</p>
+<p><strong>HNSW</strong> adds layers. The top layer holds a few points with long links, for crossing the space quickly. Each lower layer is denser. The bottom layer holds everything.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Effect</th>
+<th>When you can change it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>m</code></td>
+<td>Links per point</td>
+<td>Rebuild</td>
+</tr>
+<tr>
+<td><code>ef_construction</code></td>
+<td>Effort spent choosing links</td>
+<td>Rebuild</td>
+</tr>
+<tr>
+<td><code>ef</code> or <code>num_candidates</code></td>
+<td>Effort per query</td>
+<td>Any query</td>
+</tr>
+</tbody>
+</table>
+<p>Tune the query parameter first, since it needs no rebuild.</p>
+<h2 id="the-main-alternative">The main alternative</h2>
+<p><strong>IVF</strong> groups vectors into clusters and searches only the nearest few. It uses less memory and builds faster, but the clusters go stale as data changes, and neighbours just across a cluster border are missed unless you search more clusters.</p>
+<h2 id="quantisation">Quantisation</h2>
+<p>The graph walk needs only approximate distances, so it can use compressed vectors.</p>
+<table>
+<thead>
+<tr>
+<th>Storage</th>
+<th>Bytes for 768 dimensions</th>
+<th>Relative</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>float32</td>
+<td>3,072</td>
+<td>1×</td>
+</tr>
+<tr>
+<td>int8</td>
+<td>768</td>
+<td>4× smaller</td>
+</tr>
+<tr>
+<td>binary</td>
+<td>96</td>
+<td>32× smaller</td>
+</tr>
+</tbody>
+</table>
+<p>Retrieve more candidates than you need with the compressed form, then <strong>rescore</strong> them with the originals. Binary codes depend heavily on this step and work better in high dimensions.</p>
+<h2 id="filters">Filters</h2>
+<p>Suppose that only 1% of documents are visible to this user.</p>
+<ul>
+<li><strong>Filter after</strong> the search: 100 candidates leave about one result.</li>
+<li><strong>Filter during</strong> the search: the walk crosses excluded points but returns only allowed ones. A strict filter makes it wander much further.</li>
+<li><strong>Exact search</strong> over the allowed set: best when that set is small.</li>
+</ul>
+<p>Good engines switch between the last two automatically. Test latency with your <em>strictest</em> realistic filter, not without one.</p>
+<h2 id="deletes-and-updates">Deletes and updates</h2>
+<p>Most engines mark a vector as deleted and skip it. Work is wasted until segments are merged. In Elasticsearch each segment has its own graph, so many small segments mean many searches. Heavy updates therefore need merge capacity.</p>
+<h2 id="measuring-recall">Measuring recall</h2>
+<ol>
+<li>Sample a few hundred real queries.</li>
+<li>Find the true neighbours by exact search.</li>
+<li>Compare the index's results at several <code>ef</code> values.</li>
+<li>Choose the smallest value that meets your target, with filters on.</li>
+</ol>
+<p>This measures the <em>index</em>. Whether the neighbours are useful to a person depends on the embedding model, and needs judged queries.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>Recall@10 against exact search is 0.99, yet users say the results are poor. What is wrong? Not the index. The embedding model, the chunking or the lack of lexical search is the place to look.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="retrieval-quality.html">Diagnosing retrieval quality</a>: One failing question followed through every stage, with fusion worked by hand and ways to fix chunking and ranking.</li><li><a href="isolation-and-indexes.html">Transaction isolation and index design</a>: Race conditions that survive a transaction, how each isolation level treats them, and how a B-tree answers a query.</li><li><a href="evaluation-statistics.html">Statistics for evaluation</a>: Confidence intervals, sample size, paired tests, correcting a judge's errors and common traps.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/dense-vector">Elasticsearch: dense vectors</a></li><li><a href="https://www.elastic.co/docs/reference/elasticsearch/rest-apis/retrievers">Elasticsearch: retrievers</a></li><li><a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/size-shards">Elasticsearch: shard sizing</a></li><li><a href="https://arxiv.org/abs/1603.09320">The HNSW paper</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="isolation-and-indexes.html">← Transaction isolation and index design</a><a rel="next" href="retrieval-quality.html">Diagnosing retrieval quality →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

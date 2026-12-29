@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Policy as code for AI systems · learnAI</title>
+<meta name="description" content="Designing the data, decisions and enforcement points that make approval and runtime agree.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Policy as code for AI systems</h1><p class="lede">Designing the data, decisions and enforcement points that make approval and runtime agree.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/19-governance.html">AI governance and lifecycle control</a></p>
+<h2 id="three-roles">Three roles</h2>
+<div class="codehilite"><pre><span></span><code>decision point        evaluates the policy            "is this allowed, and why?"
+enforcement point     acts on the answer              pipeline, gateway, tool layer
+information point     supplies the facts              registry, evaluation store
+</code></pre></div>
+
+<p>Keeping these apart means that a rule changes in one place, while many systems enforce it. The policy never fetches its own data. It receives facts, so it can be tested without a network.</p>
+<h2 id="the-record-behind-each-decision">The record behind each decision</h2>
+<div class="codehilite"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"decision_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"d-9f2"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"system"</span><span class="p">:</span><span class="w"> </span><span class="s2">"claims-helper"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"release_digest"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:4be1…"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"policy_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2.3.0"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"facts"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"risk"</span><span class="p">:</span><span class="w"> </span><span class="s2">"high"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"eval"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ev-118"</span><span class="p">,</span><span class="w"> </span><span class="nt">"pass_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.94</span><span class="p">,</span><span class="w"> </span><span class="nt">"age_days"</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"data_class"</span><span class="p">:</span><span class="w"> </span><span class="s2">"confidential"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"model_region"</span><span class="p">:</span><span class="w"> </span><span class="s2">"eu"</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"decision"</span><span class="p">:</span><span class="w"> </span><span class="s2">"deny"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"reasons"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"high-risk systems need a rollback plan"</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"expires"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2027-03-31"</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>It stores the <em>facts as they were</em>, so the decision can be explained a year later, even after the policy and the evaluation have changed. The digest ties the approval to one exact release.</p>
+<h2 id="a-policy-in-rego">A policy in Rego</h2>
+<div class="codehilite"><pre><span></span><code><span class="k">package</span><span class="w"> </span><span class="n">ai</span><span class="p">.</span><span class="n">release</span>
+
+<span class="k">import</span><span class="w"> </span><span class="n">rego</span><span class="p">.</span><span class="n">v1</span>
+
+<span class="k">default</span><span class="w"> </span><span class="n">allow</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="k">false</span>
+
+<span class="n">allow</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">count</span><span class="p">(</span><span class="n">deny</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">0</span>
+
+<span class="n">deny</span><span class="w"> </span><span class="k">contains</span><span class="w"> </span><span class="s2">"evaluation is older than 30 days"</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">input</span><span class="p">.</span><span class="n">eval</span><span class="p">.</span><span class="n">age_days</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">30</span>
+
+<span class="n">deny</span><span class="w"> </span><span class="k">contains</span><span class="w"> </span><span class="s2">"pass rate is below 0.90"</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">input</span><span class="p">.</span><span class="n">eval</span><span class="p">.</span><span class="n">pass_rate</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="m">0.90</span>
+
+<span class="n">deny</span><span class="w"> </span><span class="k">contains</span><span class="w"> </span><span class="s2">"confidential data must stay in the EU"</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nb">input</span><span class="p">.</span><span class="n">data_class</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"confidential"</span>
+<span class="w">    </span><span class="nb">input</span><span class="p">.</span><span class="n">model_region</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="s2">"eu"</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>There is a trap here. If <code>eval</code> is missing, <code>input.eval.age_days &gt; 30</code> is <em>undefined</em>, not true. No denial is produced, and the release is allowed. Add a rule for each required fact:</p>
+<div class="codehilite"><pre><span></span><code><span class="n">deny</span><span class="w"> </span><span class="k">contains</span><span class="w"> </span><span class="s2">"evaluation is missing"</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="k">not</span><span class="w"> </span><span class="nb">input</span><span class="p">.</span><span class="n">eval</span>
+</code></pre></div>
+
+<p>Always test with missing, null and unexpected values, and not only with good and bad ones.</p>
+<h2 id="enforce-where-it-cannot-be-avoided">Enforce where it cannot be avoided</h2>
+<table>
+<thead>
+<tr>
+<th>Point</th>
+<th>Checks</th>
+<th>Weakness alone</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pull request</td>
+<td>Early feedback</td>
+<td>Can be bypassed</td>
+</tr>
+<tr>
+<td>Deployment admission</td>
+<td>Digest has a valid approval</td>
+<td>Says nothing about later behaviour</td>
+</tr>
+<tr>
+<td><a class="term" href="../lessons/16-reliability.html">Gateway</a></td>
+<td>Status on every request</td>
+<td>Misses traffic that avoids it</td>
+</tr>
+<tr>
+<td>Tool layer</td>
+<td>Action allowed for this user</td>
+<td>Knows only its own tools</td>
+</tr>
+</tbody>
+</table>
+<p>Block direct network routes to models, so that the gateway sees all traffic.</p>
+<h2 id="when-the-policy-service-is-down">When the policy service is down</h2>
+<p>Cache recent decisions with a short lifetime. After that, choose per action: high-risk systems and writes stop, while a low-risk internal tool may continue with an alert. Record the choice as part of the policy, and test it by switching the service off.</p>
+<h2 id="closing-the-loop">Closing the loop</h2>
+<p>Monitoring sends an event such as "violation rate above the limit" with the same system ID and digest. That event changes the status in the registry, and the gateway acts on it within seconds. Useful properties to test:</p>
+<ul>
+<li>An unapproved digest receives no traffic.</li>
+<li>Containment takes effect within a stated time.</li>
+<li>Restoring service requires a new decision, not a manual edit.</li>
+<li>Every request can be traced to a decision, and every decision to its evidence.</li>
+</ul>
+<p>Avoid automatic containment on noisy signals. Require a minimum number of requests and a sustained breach, or a brief fluctuation will take down a useful system.</p>
+<h2 id="working-across-teams">Working across teams</h2>
+<p>Agree on the <em>contract</em> first: the ID format, event schema, status values and who may change them. Each team can then build separately against a shared set of contract tests. Begin with one system travelling the whole loop, even if some steps are manual.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>Every release was approved, yet an audit finds a system using an unapproved model. How? The approval covered the application, while the model was chosen by a runtime setting. Include the model in the release digest, or have the gateway check it for each request.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="injection-case-study.html">Prompt injection, step by step</a>: An attack on a realistic assistant, what each defence catches, and designs that limit the damage.</li><li><a href="evaluation-statistics.html">Statistics for evaluation</a>: Confidence intervals, sample size, paired tests, correcting a judge's errors and common traps.</li><li><a href="tail-latency.html">Percentiles, histograms and tail latency</a>: How percentiles are estimated, why they cannot be averaged, and how small delays multiply across steps.</li><li><a href="design-review.html">A design review, worked through</a>: A short proposal for an AI feature, the questions a strong reviewer asks, and how the decision changes.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://www.nist.gov/itl/ai-risk-management-framework">NIST AI Risk Management Framework</a></li><li><a href="https://www.openpolicyagent.org/docs">Open Policy Agent</a></li><li><a href="https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng">EU AI Act, original text</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="turn-taking.html">← Turn-taking and voice latency</a><a rel="next" href="safe-remediation.html">Safe automation and measuring its value →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

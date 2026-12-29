@@ -11,44 +11,44 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="index.html">learnAI</a><nav aria-label="Main"><a href="index.html">Lessons</a><a href="roles.html">Roles</a><a href="projects.html" aria-current=page>Projects</a><a href="questions.html">Questions</a><a href="calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="index.html">learnAI</a><nav aria-label="Main"><a href="index.html">Lessons</a><a href="roles.html">Roles</a><a href="deep.html">In depth</a><a href="projects.html" aria-current=page>Projects</a><a href="questions.html">Questions</a><a href="calculator.html">GPU calculator</a></nav></header>
 <main id="main"><h1>Projects</h1><p>Each project produces something you can demonstrate and discuss. Finish a small version end to end before adding more. Use public or invented data.</p>
-<h2 id="agent-platform-kit">Agent platform kit</h2>
+<h2 id="agent-platform-kit">Agent platform kit</h2><p class="deeper"><strong>Learn first:</strong> <a href="lessons/02-python-services.html">Python services, APIs and SDKs</a>, <a href="lessons/03-distributed-systems.html">Distributed systems and durable workflows</a>, <a href="lessons/07-agents.html">Agents and orchestration</a>, <a href="lessons/08-mcp.html">Model Context Protocol</a>, <a href="lessons/10-observability.html">Observability for AI systems</a>.<br><strong>In depth:</strong> <a href="deep/async-streaming.html">Async execution, streaming and cancellation</a>, <a href="deep/durable-execution.html">Durable execution and replay</a>, <a href="deep/agent-context.html">Agent state and context engineering</a>, <a href="deep/mcp-messages.html">MCP on the wire</a>, <a href="deep/tail-latency.html">Percentiles, histograms and tail latency</a>.</p>
 <p>Build a small library and CLI that lets another developer create an agent with two tools in ten minutes.</p>
 <ul>
-<li><strong>Include</strong> typed tool definitions, limits, checkpoints, approval for writes, an MCP server and tracing.</li>
+<li><strong>Include</strong> typed tool definitions, limits, checkpoints, approval for writes, an <a class="term" href="lessons/08-mcp.html">MCP</a> server and tracing.</li>
 <li><strong>Prove it</strong> by killing the process halfway through a run. It should resume without repeating a side effect.</li>
 <li><strong>Show</strong> the quick start, a design document and a video of someone else using it.</li>
 </ul>
-<h2 id="cited-knowledge-assistant">Cited knowledge assistant</h2>
+<h2 id="cited-knowledge-assistant">Cited knowledge assistant</h2><p class="deeper"><strong>Learn first:</strong> <a href="lessons/05-elasticsearch.html">Elasticsearch and vector search</a>, <a href="lessons/06-rag.html">Retrieval-augmented generation</a>, <a href="lessons/09-evaluation.html">Evaluating AI systems</a>, <a href="lessons/03-distributed-systems.html">Distributed systems and durable workflows</a>.<br><strong>In depth:</strong> <a href="deep/durable-execution.html">Durable execution and replay</a>, <a href="deep/vector-indexes.html">How vector indexes work</a>, <a href="deep/retrieval-quality.html">Diagnosing retrieval quality</a>, <a href="deep/evaluation-statistics.html">Statistics for evaluation</a>.</p>
 <p>Answer questions over a public document set, with sources.</p>
 <ul>
-<li><strong>Include</strong> hybrid search, reranking, access filters, citation checks and abstention. Collect feedback through a queue with an idempotent consumer.</li>
+<li><strong>Include</strong> <a class="term" href="lessons/05-elasticsearch.html">hybrid search</a>, reranking, access filters, citation checks and abstention. Collect feedback through a queue with an <a class="term" href="lessons/03-distributed-systems.html">idempotent</a> consumer.</li>
 <li><strong>Prove it</strong> with 100 judged questions, including 20 that cannot be answered. Report recall@10, faithfulness and cost per answer.</li>
 <li><strong>Show</strong> a table of what each change did to those numbers, including changes that did not help.</li>
 </ul>
-<h2 id="production-inference-service">Production inference service</h2>
-<p>Serve an open model behind a gateway. A small model on one rented GPU is enough.</p>
+<h2 id="production-inference-service">Production inference service</h2><p class="deeper"><strong>Learn first:</strong> <a href="lessons/13-inference.html">Inference engineering</a>, <a href="lessons/14-gpu.html">GPUs, CUDA and capacity planning</a>, <a href="lessons/15-kubernetes.html">Kubernetes, GPUs and delivery</a>, <a href="lessons/16-reliability.html">Reliability, incidents and cost</a>.<br><strong>In depth:</strong> <a href="deep/moe-and-disaggregation.html">Distributed inference for large models</a>, <a href="deep/speculative-decoding.html">Scheduling and speculative decoding</a>, <a href="deep/queueing-and-capacity.html">Queueing and capacity</a>, <a href="deep/gpu-rollouts.html">Rolling out models on Kubernetes</a>, <a href="deep/overload-and-retries.html">Overload, retries and cascading failure</a>.</p>
+<p>Serve an open model behind a <a class="term" href="lessons/16-reliability.html">gateway</a>. A small model on one rented GPU is enough.</p>
 <ul>
-<li><strong>Include</strong> infrastructure as code, a pinned release, streaming, token limits, dashboards, SLO alerts and a canary with rollback.</li>
-<li><strong>Prove it</strong> with a load test at fixed arrival rates. Plot goodput, then repeat with one optimisation.</li>
-<li><strong>Show</strong> a capacity plan that predicts the GPUs needed for ten times the traffic, and a review of an incident you caused on purpose.</li>
+<li><strong>Include</strong> infrastructure as code, a pinned release, streaming, token limits, dashboards, SLO alerts and a <a class="term" href="lessons/15-kubernetes.html">canary</a> with rollback.</li>
+<li><strong>Prove it</strong> with a load test at fixed arrival rates. Plot <a class="term" href="lessons/13-inference.html">goodput</a>, then repeat with one optimisation.</li>
+<li><strong>Show</strong> a <a class="term" href="lessons/14-gpu.html">capacity plan</a> that predicts the GPUs needed for ten times the traffic, and a review of an incident you caused on purpose.</li>
 </ul>
-<h2 id="voice-support-agent">Voice support agent</h2>
+<h2 id="voice-support-agent">Voice support agent</h2><p class="deeper"><strong>Learn first:</strong> <a href="lessons/18-voice.html">Conversational and voice agents</a>, <a href="lessons/07-agents.html">Agents and orchestration</a>, <a href="lessons/09-evaluation.html">Evaluating AI systems</a>.<br><strong>In depth:</strong> <a href="deep/agent-context.html">Agent state and context engineering</a>, <a href="deep/evaluation-statistics.html">Statistics for evaluation</a>, <a href="deep/turn-taking.html">Turn-taking and voice latency</a>.</p>
 <p>Build an agent that handles one support task by voice, such as changing a delivery date.</p>
 <ul>
-<li><strong>Include</strong> streaming recognition and synthesis, endpointing, barge-in, a rules engine for policy and handover with a summary.</li>
+<li><strong>Include</strong> streaming recognition and synthesis, <a class="term" href="deep/turn-taking.html">endpointing</a>, barge-in, a rules engine for policy and handover with a summary.</li>
 <li><strong>Prove it</strong> with 50 simulated calls that include noise, interruptions and mixed language. Report task success, latency at p50 and p95, and false interruptions.</li>
 <li><strong>Show</strong> a timeline of one turn that explains where each millisecond goes.</li>
 </ul>
-<h2 id="governance-control-loop">Governance control loop</h2>
+<h2 id="governance-control-loop">Governance control loop</h2><p class="deeper"><strong>Learn first:</strong> <a href="lessons/19-governance.html">AI governance and lifecycle control</a>, <a href="lessons/11-security.html">Security and guardrails</a>, <a href="lessons/10-observability.html">Observability for AI systems</a>.<br><strong>In depth:</strong> <a href="deep/tail-latency.html">Percentiles, histograms and tail latency</a>, <a href="deep/injection-case-study.html">Prompt injection, step by step</a>, <a href="deep/policy-as-code.html">Policy as code for AI systems</a>.</p>
 <p>Connect registration to runtime enforcement for two example AI systems with different risk levels.</p>
 <ul>
-<li><strong>Include</strong> a registry, policy as code, a gateway that enforces status, monitoring and automatic containment.</li>
+<li><strong>Include</strong> a registry, <a class="term" href="deep/policy-as-code.html">policy as code</a>, a gateway that enforces status, monitoring and automatic containment.</li>
 <li><strong>Prove it</strong> by deploying an unapproved version and by raising the violation rate. Both should be stopped without a deployment.</li>
 <li><strong>Show</strong> one query that returns the full history of a system, from registration to containment.</li>
 </ul>
-<h2 id="safe-remediation-service">Safe remediation service</h2>
+<h2 id="safe-remediation-service">Safe remediation service</h2><p class="deeper"><strong>Learn first:</strong> <a href="lessons/20-enterprise-automation.html">Enterprise automation and AIOps</a>, <a href="lessons/16-reliability.html">Reliability, incidents and cost</a>, <a href="lessons/03-distributed-systems.html">Distributed systems and durable workflows</a>.<br><strong>In depth:</strong> <a href="deep/durable-execution.html">Durable execution and replay</a>, <a href="deep/overload-and-retries.html">Overload, retries and cascading failure</a>, <a href="deep/safe-remediation.html">Safe automation and measuring its value</a>.</p>
 <p>Automate one operational fix in a test environment.</p>
 <ul>
 <li><strong>Include</strong> preconditions, a dry run, a limit on scope, verification, approval mode and an audit log.</li>

@@ -11,7 +11,7 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html" aria-current=page>Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
 <main id="main"><article>
@@ -38,7 +38,7 @@ ONLINE   understand query → retrieve (lexical + vector) → fuse → rerank
 <ol>
 <li>Retrieve 50–100 candidates from both lexical and vector search.</li>
 <li>Fuse them with reciprocal rank fusion, which uses ranks rather than incomparable scores.</li>
-<li>Rerank with a cross-encoder and keep the best 5–10.</li>
+<li>Rerank with a <a class="term" href="../deep/retrieval-quality.html">cross-encoder</a> and keep the best 5–10.</li>
 </ol>
 <div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/hybrid_search.py">labs/hybrid_search.py</a></p>
 <details><summary>Show the code</summary>
@@ -132,7 +132,7 @@ hybrid  recall@1=1.00  MRR=1.00
 <p>BM25 misses "reimbursement" because the document says "reimbursed", a different token. The data is tiny, so treat this as a demonstration of the method and not as evidence that vector search always wins.</p>
 <p><strong>Query rewriting</strong> helps with follow-ups. "What about for students?" needs the previous turn folded in. Split multi-part questions into separate searches.</p>
 <h2 id="generating-a-grounded-answer">Generating a grounded answer</h2>
-<p>Give each passage an ID. Tell the model to answer only from the passages, cite an ID for each claim, and say when the passages do not contain the answer. Then check in code that every cited ID was actually supplied. Checking that the passage <em>supports</em> the claim needs an entailment model or an LLM judge.</p>
+<p>Give each passage an ID. Tell the model to answer only from the passages, cite an ID for each claim, and say when the passages do not contain the answer. Then check in code that every cited ID was actually supplied. Checking that the passage <em>supports</em> the claim needs an entailment model or an <a class="term" href="../lessons/09-evaluation.html">LLM judge</a>.</p>
 <p>Abstaining is a feature. Decide in advance what happens: ask a clarifying question, show the search results, or hand over to a person.</p>
 <h2 id="measure-each-stage">Measure each stage</h2>
 <table>
@@ -177,6 +177,7 @@ hybrid  recall@1=1.00  MRR=1.00
 </tbody>
 </table>
 <p>Diagnose in order. If the right passage was not retrieved, no prompt will fix the answer. If it was retrieved and ignored, look at ranking, context size and the prompt.</p>
+<p class="deeper"><strong>In depth:</strong> <a href="../deep/retrieval-quality.html">Diagnosing retrieval quality</a>. One failing question followed through every stage, with fusion worked by hand and ways to fix chunking and ranking.</p>
 <h2 id="beyond-the-basic-pattern">Beyond the basic pattern</h2>
 <ul>
 <li><strong>Agentic RAG</strong> lets the model search, read and search again. It suits multi-step questions and costs more time.</li>
@@ -186,6 +187,8 @@ hybrid  recall@1=1.00  MRR=1.00
 </ul>
 <h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>Users report hallucinations in a RAG system. Walk me through your response.</summary><p>Collect failing traces and label each by stage: missing from the corpus, not retrieved, ranked too low, ignored by the model, or conflicting sources. Fix the largest group first. Add those cases to the golden set, so the fix is measured and cannot silently regress.</p></details><details class='qa'><summary>How do you enforce document permissions?</summary><p>Filter inside the search query, using groups taken from the user's verified identity. Never rely on the prompt to hide text the model has already seen. Include permissions in cache keys, and test with a user who should see nothing.</p></details><details class='qa'><summary>When would you use a long context instead of RAG?</summary><p>For one bounded set of documents that fits comfortably, is used repeatedly and has no per-user permissions. Prompt caching then makes it economical. Large, changing or access-controlled collections need retrieval.</p></details>
 <h2 id="practice">Practice</h2><p>Write 30 questions about a document set you know, including five it cannot answer. Record recall@10 and faithfulness, change only the chunk size, and measure again.</p>
+<h2 id="deeper">Go deeper</h2><h3>In-depth pages</h3><ul><li><a href="../deep/retrieval-quality.html">Diagnosing retrieval quality</a>: One failing question followed through every stage, with fusion worked by hand and ways to fix chunking and ranking.</li></ul>
+<h3>Related lessons</h3><ul><li><a href="05-elasticsearch.html">Elasticsearch and vector search</a>: tuning the search engine</li><li><a href="09-evaluation.html">Evaluating AI systems</a>: judging answers</li><li><a href="11-security.html">Security and guardrails</a>: permissions and injected documents</li><li><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a>: when to fine-tune instead</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://arxiv.org/abs/2005.11401">The original RAG paper</a></li></ul>
 </article>
 <button type="button" class="done" data-done="06" aria-pressed="false">Mark as done</button>
 <nav class="pager" aria-label="Previous and next"><a rel="prev" href="05-elasticsearch.html">← Elasticsearch and vector search</a><a rel="next" href="07-agents.html">Agents and orchestration →</a></nav></main></div>

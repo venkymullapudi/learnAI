@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overload, retries and cascading failure · learnAI</title>
+<meta name="description" content="How a brief slowdown becomes an outage that does not end, and the controls that prevent it.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Overload, retries and cascading failure</h1><p class="lede">How a brief slowdown becomes an outage that does not end, and the controls that prevent it.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/16-reliability.html">Reliability, incidents and cost</a> and <a href="../lessons/03-distributed-systems.html">Distributed systems and durable workflows</a></p>
+<h2 id="an-outage-in-five-steps">An outage in five steps</h2>
+<ol>
+<li>A provider slows down for 60 seconds.</li>
+<li>Clients time out after 10 seconds and retry, up to three times.</li>
+<li>Traffic is now up to four times normal, including requests whose clients have already gone.</li>
+<li>The provider recovers its normal capacity, but the load is still several times that.</li>
+<li>Requests keep timing out, so clients keep retrying.</li>
+</ol>
+<p>The original cause has gone, and the outage continues. This is a <strong>metastable failure</strong>: the system has a healthy state and a broken state, and both sustain themselves. Recovery needs load to be <em>removed</em>, not just the first fault to be fixed.</p>
+<h2 id="why-retries-multiply">Why retries multiply</h2>
+<p>With three attempts at each of three layers, one user action can produce <code>3³ = 27</code> calls to the lowest layer. Controls, in order of value:</p>
+<ul>
+<li><strong>Retry at one layer</strong>, normally the one closest to the failure that knows the operation is safe to repeat.</li>
+<li><strong>Retry budget</strong>: allow retries up to, for example, 10% of normal requests. In a real outage the budget runs out at once, and load stays near normal.</li>
+<li><strong>Backoff with full jitter</strong>: wait a random time between zero and an increasing limit. Without randomness, clients return in waves.</li>
+<li><strong>Respect <code>Retry-After</code>.</strong></li>
+<li><strong>Never retry</strong> validation errors, refusals or exhausted quotas.</li>
+</ul>
+<h2 id="deadlines">Deadlines</h2>
+<p>Pass the <em>remaining</em> time with each call:</p>
+<div class="codehilite"><pre><span></span><code>user deadline      10.0 s
+after retrieval     8.7 s left   → give the model 8.0 s
+model takes too long             → stop. Do not start a second attempt that needs 6 s
+</code></pre></div>
+
+<p>A server should check the deadline before starting work. Processing requests whose callers have left is the main waste during overload.</p>
+<h2 id="circuit-breakers">Circuit breakers</h2>
+<div class="codehilite"><pre><span></span><code>closed ──too many failures──► open ──after a pause──► half-open
+   ▲                            ▲                          │
+   │                            └────── test fails ────────┤
+   └──────────────── test succeeds ────────────────────────┘
+</code></pre></div>
+
+<p>While open, calls fail immediately and the fallback is used. Keep separate breakers per model and region, or one broken model will block the others. Count timeouts and overload as failures. Do not count a user's invalid request.</p>
+<h2 id="shedding-load">Shedding load</h2>
+<p>When demand exceeds capacity, some requests will fail. The choice is <em>which</em>. Reject early, before doing any work, in a decided order: batch jobs, then anonymous users, then retries, and paying interactive users last. Serving 80% of requests well is better than serving all of them too late.</p>
+<p>During overload, serving the newest request first can beat strict order, because the oldest callers have probably given up.</p>
+<h2 id="fallbacks-can-fail-too">Fallbacks can fail too</h2>
+<ul>
+<li>The backup receives the full load at once and collapses. Test it at that load, or limit how much you send.</li>
+<li>It behaves differently. Prompts tuned for one model may break tool calls on another, so run the evaluation set on the fallback.</li>
+<li>It shares a dependency, such as the same region, <a class="term" href="../lessons/16-reliability.html">gateway</a> or credential.</li>
+<li>Nobody knows it is broken. Send it a little real traffic all the time.</li>
+</ul>
+<h2 id="recovering">Recovering</h2>
+<p>Reduce load first: disable retries, shed traffic or block a caller. Let queues drain, or discard them if the work is stale. Then restore traffic in steps, watching the hit rate as caches refill. A cold cache makes the first minutes the most dangerous.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>A dependency failed for two minutes. Your service was down for forty. What do you look for? Retry volume, unbounded queues full of expired work and cold caches. Then add a retry budget and deadlines before you add capacity.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="tail-latency.html">Percentiles, histograms and tail latency</a>: How percentiles are estimated, why they cannot be averaged, and how small delays multiply across steps.</li><li><a href="queueing-and-capacity.html">Queueing and capacity</a>: Little's law, why latency explodes near full load, and what that means for replicas and autoscaling.</li><li><a href="async-streaming.html">Async execution, streaming and cancellation</a>: What the event loop does, how a token stream flows through a service, and why cancellation is the hard part.</li><li><a href="isolation-and-indexes.html">Transaction isolation and index design</a>: Race conditions that survive a transaction, how each isolation level treats them, and how a B-tree answers a query.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://sre.google/workbook/alerting-on-slos/">Alerting on SLOs</a></li><li><a href="https://sre.google/sre-book/postmortem-culture/">Postmortem culture</a></li><li><a href="https://kafka.apache.org/documentation/">Kafka documentation</a></li><li><a href="https://docs.temporal.io/workflows">Temporal workflows</a></li><li><a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Timeouts, retries and backoff with jitter</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="gpu-rollouts.html">← Rolling out models on Kubernetes</a><a rel="next" href="back-pressure.html">Back-pressure and memory in Go and Rust →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

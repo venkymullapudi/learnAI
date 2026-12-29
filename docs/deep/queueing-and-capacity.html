@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Queueing and capacity · learnAI</title>
+<meta name="description" content="Little&#x27;s law, why latency explodes near full load, and what that means for replicas and autoscaling.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Queueing and capacity</h1><p class="lede">Little's law, why latency explodes near full load, and what that means for replicas and autoscaling.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/14-gpu.html">GPUs, CUDA and capacity planning</a> and <a href="../lessons/16-reliability.html">Reliability, incidents and cost</a></p>
+<h2 id="littles-law">Little's law</h2>
+<p>For any stable system:</p>
+<div class="codehilite"><pre><span></span><code>requests in the system  =  arrival rate × average time in the system
+          L             =       λ       ×            W
+</code></pre></div>
+
+<p>If 20 requests arrive per second and each takes 6 seconds, 120 are in progress on average. If one replica holds 30 at your latency target, you need at least four, before any allowance for peaks. The law needs no assumptions about distribution, so it is a good first check on any <a class="term" href="../lessons/14-gpu.html">capacity plan</a> or dashboard.</p>
+<h2 id="load-and-waiting">Load and waiting</h2>
+<p>Requests do not arrive evenly. Bursts create queues even when average capacity is sufficient.</p>
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/queueing.py">labs/queueing.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""Why latency explodes near full load. Poisson arrivals, exponential service, c servers."""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">heapq</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">simulate</span><span class="p">(</span><span class="n">load</span><span class="p">,</span> <span class="n">servers</span><span class="p">,</span> <span class="n">n</span><span class="o">=</span><span class="mi">200_000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Service takes 1 s on average; load is the fraction of total capacity in use."""</span>
+    <span class="n">rng</span><span class="p">,</span> <span class="n">clock</span><span class="p">,</span> <span class="n">waits</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">Random</span><span class="p">(</span><span class="n">seed</span><span class="p">),</span> <span class="mf">0.0</span><span class="p">,</span> <span class="p">[]</span>
+    <span class="n">free_at</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">]</span> <span class="o">*</span> <span class="n">servers</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+        <span class="n">clock</span> <span class="o">+=</span> <span class="n">rng</span><span class="o">.</span><span class="n">expovariate</span><span class="p">(</span><span class="n">load</span> <span class="o">*</span> <span class="n">servers</span><span class="p">)</span>
+        <span class="n">start</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">clock</span><span class="p">,</span> <span class="n">heapq</span><span class="o">.</span><span class="n">heappop</span><span class="p">(</span><span class="n">free_at</span><span class="p">))</span>
+        <span class="n">waits</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">start</span> <span class="o">-</span> <span class="n">clock</span><span class="p">)</span>
+        <span class="n">heapq</span><span class="o">.</span><span class="n">heappush</span><span class="p">(</span><span class="n">free_at</span><span class="p">,</span> <span class="n">start</span> <span class="o">+</span> <span class="n">rng</span><span class="o">.</span><span class="n">expovariate</span><span class="p">(</span><span class="mf">1.0</span><span class="p">))</span>
+    <span class="n">waits</span><span class="o">.</span><span class="n">sort</span><span class="p">()</span>
+    <span class="k">return</span> <span class="nb">sum</span><span class="p">(</span><span class="n">waits</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span><span class="p">,</span> <span class="n">waits</span><span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">n</span> <span class="o">*</span> <span class="mf">0.95</span><span class="p">)]</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"load   1 server: mean / p95 wait    8 servers: mean / p95 wait"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">load</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.7</span><span class="p">,</span> <span class="mf">0.9</span><span class="p">,</span> <span class="mf">0.95</span><span class="p">):</span>
+        <span class="p">(</span><span class="n">m1</span><span class="p">,</span> <span class="n">p1</span><span class="p">),</span> <span class="p">(</span><span class="n">m8</span><span class="p">,</span> <span class="n">p8</span><span class="p">)</span> <span class="o">=</span> <span class="n">simulate</span><span class="p">(</span><span class="n">load</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">simulate</span><span class="p">(</span><span class="n">load</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">load</span><span class="si">:</span><span class="s2">.0%</span><span class="si">}</span><span class="s2">    </span><span class="si">{</span><span class="n">m1</span><span class="si">:</span><span class="s2">8.2f</span><span class="si">}</span><span class="s2"> s / </span><span class="si">{</span><span class="n">p1</span><span class="si">:</span><span class="s2">6.2f</span><span class="si">}</span><span class="s2"> s       </span><span class="si">{</span><span class="n">m8</span><span class="si">:</span><span class="s2">8.2f</span><span class="si">}</span><span class="s2"> s / </span><span class="si">{</span><span class="n">p8</span><span class="si">:</span><span class="s2">6.2f</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">load   1 server: mean / p95 wait    8 servers: mean / p95 wait
+50%        1.00 s /   4.59 s           0.01 s /   0.04 s
+70%        2.31 s /   8.67 s           0.11 s /   0.68 s
+90%        8.86 s /  29.45 s           0.85 s /   3.33 s
+95%       21.04 s /  75.29 s           2.37 s /   9.19 s
+</pre></div>
+
+<p>Two effects stand out:</p>
+<ul>
+<li><strong>Waiting grows like <code>1 / (1 − load)</code>.</strong> Going from 70% to 95% load looks like better efficiency, but multiplies the wait many times.</li>
+<li><strong>Larger pools wait less</strong> at the same load, because a free server is easier to find. One shared pool of eight beats eight separate queues.</li>
+</ul>
+<p>Service times for LLMs vary more than in this simulation, since output length differs so widely, and that makes queues worse. On the other hand, a batching engine serves many requests at once and slows gradually. Use the shape as a guide, and take the numbers from a <a class="term" href="../lessons/16-reliability.html">load test</a>.</p>
+<h2 id="choosing-target-utilisation">Choosing target utilisation</h2>
+<table>
+<thead>
+<tr>
+<th>Workload</th>
+<th>Typical target</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Interactive, small pool</td>
+<td>50–65%</td>
+<td>Little room to absorb bursts</td>
+</tr>
+<tr>
+<td>Interactive, large pool</td>
+<td>65–80%</td>
+<td>Pooling smooths the load</td>
+</tr>
+<tr>
+<td>Batch</td>
+<td>90% or more</td>
+<td>Nobody is waiting</td>
+</tr>
+</tbody>
+</table>
+<p>These are starting points. Fill spare interactive capacity with batch work that can be preempted.</p>
+<h2 id="losing-a-replica">Losing a replica</h2>
+<p>Four replicas at 75% load are fine until one fails. The other three then need 100%, and the queue grows without limit. Plan for <code>N − 1</code>:</p>
+<div class="codehilite"><pre><span></span><code>load after failure = load × N ÷ (N − 1)
+</code></pre></div>
+
+<p>To stay at or below 80% after losing one of four, normal load must not exceed 60%.</p>
+<h2 id="why-autoscaling-is-not-enough">Why autoscaling is not enough</h2>
+<p>Suppose a new replica needs four minutes to start, and traffic doubles from 80% of capacity to 160%. The excess, 60% of capacity, accumulates for the whole four minutes. That backlog equals 2.4 minutes of full-capacity work, and it must be cleared <em>on top of</em> new traffic. Meanwhile users time out and retry.</p>
+<p>What helps: scale on queue depth rather than utilisation, keep a warm reserve, scale ahead of known peaks, shed load early and send overflow elsewhere.</p>
+<h2 id="admission-control">Admission control</h2>
+<p>A bounded queue with a quick rejection beats an unbounded one. Work out the longest useful queue:</p>
+<div class="codehilite"><pre><span></span><code>max queue length = acceptable wait × service rate
+</code></pre></div>
+
+<p>If users accept a wait of 2 seconds and a replica completes 5 requests per second, allow 10 in the queue. Anything beyond that would time out anyway, after using GPU time.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>Average utilisation is 45%, but p95 waiting time is high. How? Averages hide bursts and imbalance. Check utilisation over seconds instead of minutes, and compare replicas: cache-aware routing may be sending most traffic to one.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="moe-and-disaggregation.html">Distributed inference for large models</a>: How parallel layouts communicate, what MoE changes, and the arithmetic behind separating prefill from decode.</li><li><a href="speculative-decoding.html">Scheduling and speculative decoding</a>: How an engine fills each step, what preemption costs, and why a draft model cannot change the output.</li><li><a href="gpu-rollouts.html">Rolling out models on Kubernetes</a>: A GPU rollout from pod request to safe rollback, with the timing, probes and failure modes explained.</li><li><a href="tail-latency.html">Percentiles, histograms and tail latency</a>: How percentiles are estimated, why they cannot be averaged, and how small delays multiply across steps.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://docs.nvidia.com/cuda/">CUDA documentation</a></li><li><a href="https://docs.nvidia.com/nsight-systems/">Nsight Systems</a></li><li><a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html">NCCL</a></li><li><a href="https://sre.google/workbook/alerting-on-slos/">Alerting on SLOs</a></li><li><a href="https://sre.google/sre-book/postmortem-culture/">Postmortem culture</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="speculative-decoding.html">← Scheduling and speculative decoding</a><a rel="next" href="gpu-rollouts.html">Rolling out models on Kubernetes →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statistics for evaluation · learnAI</title>
+<meta name="description" content="Confidence intervals, sample size, paired tests, correcting a judge&#x27;s errors and common traps.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Statistics for evaluation</h1><p class="lede">Confidence intervals, sample size, paired tests, correcting a judge's errors and common traps.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/09-evaluation.html">Evaluating AI systems</a></p>
+<h2 id="a-score-is-an-estimate">A score is an estimate</h2>
+<p>An evaluation set is a sample of the requests you might receive. A different sample would give a different score.</p>
+<div class="lab"><p class="lab-head"><strong>Lab</strong> <a href="https://github.com/venkymullapudi/learnAI/blob/main/labs/sample_size.py">labs/sample_size.py</a></p>
+<details><summary>Show the code</summary>
+<div class="codehilite"><pre><span></span><code><span class="sd">"""How many evaluation cases? Exact arithmetic for common questions."""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+
+<span class="n">Z_ALPHA</span><span class="p">,</span> <span class="n">Z_POWER</span> <span class="o">=</span> <span class="mf">1.96</span><span class="p">,</span> <span class="mf">0.84</span>                            <span class="c1"># 5% two-sided, 80% power</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">wilson</span><span class="p">(</span><span class="n">passed</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">z</span><span class="o">=</span><span class="n">Z_ALPHA</span><span class="p">):</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="n">passed</span> <span class="o">/</span> <span class="n">n</span>
+    <span class="n">centre</span><span class="p">,</span> <span class="n">spread</span> <span class="o">=</span> <span class="n">p</span> <span class="o">+</span> <span class="n">z</span> <span class="o">*</span> <span class="n">z</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">n</span><span class="p">),</span> <span class="n">z</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">p</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">p</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span> <span class="o">+</span> <span class="n">z</span> <span class="o">*</span> <span class="n">z</span> <span class="o">/</span> <span class="p">(</span><span class="mi">4</span> <span class="o">*</span> <span class="n">n</span> <span class="o">*</span> <span class="n">n</span><span class="p">))</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">centre</span> <span class="o">-</span> <span class="n">spread</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">z</span> <span class="o">*</span> <span class="n">z</span> <span class="o">/</span> <span class="n">n</span><span class="p">),</span> <span class="p">(</span><span class="n">centre</span> <span class="o">+</span> <span class="n">spread</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">z</span> <span class="o">*</span> <span class="n">z</span> <span class="o">/</span> <span class="n">n</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">independent</span><span class="p">(</span><span class="n">p1</span><span class="p">,</span> <span class="n">p2</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Cases per arm, two separate samples."""</span>
+    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">ceil</span><span class="p">((</span><span class="n">Z_ALPHA</span> <span class="o">+</span> <span class="n">Z_POWER</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">p1</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">p1</span><span class="p">)</span> <span class="o">+</span> <span class="n">p2</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">p2</span><span class="p">))</span> <span class="o">/</span> <span class="p">(</span><span class="n">p1</span> <span class="o">-</span> <span class="n">p2</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">paired</span><span class="p">(</span><span class="n">fixed</span><span class="p">,</span> <span class="n">broken</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Cases when both versions run on the same inputs (fixed/broken are rates)."""</span>
+    <span class="n">diff</span><span class="p">,</span> <span class="n">discordant</span> <span class="o">=</span> <span class="n">fixed</span> <span class="o">-</span> <span class="n">broken</span><span class="p">,</span> <span class="n">fixed</span> <span class="o">+</span> <span class="n">broken</span>
+    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">ceil</span><span class="p">((</span><span class="n">Z_ALPHA</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">discordant</span><span class="p">)</span>
+                      <span class="o">+</span> <span class="n">Z_POWER</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">discordant</span> <span class="o">-</span> <span class="n">diff</span> <span class="o">**</span> <span class="mi">2</span><span class="p">))</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">/</span> <span class="n">diff</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">corrected_pass_rate</span><span class="p">(</span><span class="n">observed</span><span class="p">,</span> <span class="n">sensitivity</span><span class="p">,</span> <span class="n">specificity</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Remove a judge's known error. Sensitivity: good answers it passes."""</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">observed</span> <span class="o">+</span> <span class="n">specificity</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">sensitivity</span> <span class="o">+</span> <span class="n">specificity</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"80/100 passes, 95</span><span class="si">%%</span><span class="s2"> interval: </span><span class="si">%.2f</span><span class="s2"> to </span><span class="si">%.2f</span><span class="s2">"</span> <span class="o">%</span> <span class="n">wilson</span><span class="p">(</span><span class="mi">80</span><span class="p">,</span> <span class="mi">100</span><span class="p">))</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"20/20 passes,  95</span><span class="si">%%</span><span class="s2"> interval: </span><span class="si">%.2f</span><span class="s2"> to </span><span class="si">%.2f</span><span class="s2">"</span> <span class="o">%</span> <span class="n">wilson</span><span class="p">(</span><span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">))</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"80% vs 85%, separate samples:"</span><span class="p">,</span> <span class="n">independent</span><span class="p">(</span><span class="mf">0.80</span><span class="p">,</span> <span class="mf">0.85</span><span class="p">),</span> <span class="s2">"cases per arm"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"80% vs 85%, same cases (7</span><span class="si">% f</span><span class="s2">ixed, 2% broken):"</span><span class="p">,</span> <span class="n">paired</span><span class="p">(</span><span class="mf">0.07</span><span class="p">,</span> <span class="mf">0.02</span><span class="p">),</span> <span class="s2">"cases"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"judge reports 80</span><span class="si">%%</span><span class="s2">; corrected: </span><span class="si">%.0f%%</span><span class="s2">"</span> <span class="o">%</span> <span class="p">(</span><span class="mi">100</span> <span class="o">*</span> <span class="n">corrected_pass_rate</span><span class="p">(</span><span class="mf">0.80</span><span class="p">,</span> <span class="mf">0.95</span><span class="p">,</span> <span class="mf">0.70</span><span class="p">)))</span>
+</code></pre></div>
+</details>
+<p class="lab-out">Output</p><pre tabindex="0">80/100 passes, 95% interval: 0.71 to 0.87
+20/20 passes,  95% interval: 0.84 to 1.00
+80% vs 85%, separate samples: 902 cases per arm
+80% vs 85%, same cases (7% fixed, 2% broken): 280 cases
+judge reports 80%; corrected: 77%
+</pre></div>
+
+<p>Three lessons follow:</p>
+<ul>
+<li>80 out of 100 is compatible with a true rate anywhere from 71% to 87%.</li>
+<li>Passing 20 out of 20 still allows a true rate as low as 84%. "All passed" on a small set is weak evidence of safety. As a rule of thumb, zero failures in n independent cases gives an upper 95% bound of about <code>3 / n</code>.</li>
+<li>Running both versions on the <em>same</em> cases needs far fewer of them, because most cases behave the same and carry no information about the difference.</li>
+</ul>
+<h2 id="paired-comparison">Paired comparison</h2>
+<p>For each case, only disagreement matters:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>New passes</th>
+<th>New fails</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Old passes</strong></td>
+<td>78</td>
+<td>2</td>
+</tr>
+<tr>
+<td><strong>Old fails</strong></td>
+<td>7</td>
+<td>13</td>
+</tr>
+</tbody>
+</table>
+<p>The change is <code>7 − 2 = +5</code> cases in 100. With only nine disagreements, chance could explain it: a two-sided exact test gives p ≈ 0.18. The result is encouraging, but not proof.</p>
+<h2 id="independent-cases">Independent cases</h2>
+<p>Ten questions about one document are not ten independent cases. If the document parses badly, all ten fail together. Resample by <em>document</em>, conversation or user instead of by row. The interval will be wider, and honest.</p>
+<p>Repeated runs of one case measure the model's randomness, not coverage of your traffic. Averaging five runs helps with noisy cases, but it does not turn 50 cases into 250.</p>
+<h2 id="correcting-an-imperfect-judge">Correcting an imperfect judge</h2>
+<p>Suppose people labelled a sample, and the judge passes 95% of good answers and correctly fails 70% of bad ones. When it reports 80%, the estimate of the true rate is:</p>
+<div class="codehilite"><pre><span></span><code>(0.80 + 0.70 − 1) ÷ (0.95 + 0.70 − 1) = 0.77
+</code></pre></div>
+
+<p>The judge is lenient, so the real rate is lower. This assumes that the judge behaves on new data as it did on the labelled sample. The labelled sample is itself small, so the corrected figure has a wider interval, not a narrower one.</p>
+<h2 id="traps">Traps</h2>
+<ul>
+<li><strong>Many comparisons.</strong> Test 20 prompt variants with no real difference, and at a 5% threshold you expect one false winner. Confirm the winner on held-out cases.</li>
+<li><strong>Stopping early.</strong> Checking an <a class="term" href="../lessons/09-evaluation.html">A/B test</a> daily and stopping at the first significant result inflates false positives. Fix the duration, or use a sequential method.</li>
+<li><strong>Averages that hide groups.</strong> Report by language, topic and risk. A gain of 2 points overall can include a loss of 15 in one language.</li>
+<li><strong>Tuning on the test set.</strong> After many rounds, the set measures how well you fitted it. Refresh it.</li>
+</ul>
+<h2 id="kappa">Kappa</h2>
+<p>Two raters who both pass 90% of answers at random agree 82% of the time (<code>0.9² + 0.1²</code>). Cohen's kappa subtracts this. It is 0 for chance and 1 for perfect agreement. Read the disagreements as well: a kappa of 0.7 with all errors on safety cases is not acceptable.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>A teammate reports a rise from 82% to 84% on 150 cases. What do you ask? Were they the same cases? How many flipped each way? Was this one of many attempts?</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="retrieval-quality.html">Diagnosing retrieval quality</a>: One failing question followed through every stage, with fusion worked by hand and ways to fix chunking and ranking.</li><li><a href="tail-latency.html">Percentiles, histograms and tail latency</a>: How percentiles are estimated, why they cannot be averaged, and how small delays multiply across steps.</li><li><a href="gpu-rollouts.html">Rolling out models on Kubernetes</a>: A GPU rollout from pod request to safe rollback, with the timing, probes and failure modes explained.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://arxiv.org/abs/2306.05685">Judging LLMs with LLMs (paper)</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="mcp-messages.html">← MCP on the wire</a><a rel="next" href="tail-latency.html">Percentiles, histograms and tail latency →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

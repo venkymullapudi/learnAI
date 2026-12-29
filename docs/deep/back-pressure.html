@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Back-pressure and memory in Go and Rust · learnAI</title>
+<meta name="description" content="Bounded pipelines, cancellation that reaches the GPU, and what the garbage collector or ownership costs you.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Back-pressure and memory in Go and Rust</h1><p class="lede">Bounded pipelines, cancellation that reaches the GPU, and what the garbage collector or ownership costs you.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/17-go-rust.html">Go and Rust for AI infrastructure</a></p>
+<h2 id="the-rule">The rule</h2>
+<p>Every queue in a system is bounded, whether you chose the limit or memory did. Choose it. When a stage is full, it must do one of three things: <strong>wait</strong>, <strong>drop</strong> or <strong>reject</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Response when full</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tokens for a connected user</td>
+<td>Wait briefly, then disconnect</td>
+</tr>
+<tr>
+<td>Metrics and traces</td>
+<td>Drop, and count the drops</td>
+</tr>
+<tr>
+<td>New requests</td>
+<td>Reject with a retry hint</td>
+</tr>
+<tr>
+<td>Billing records</td>
+<td>Wait, or write to disk. Never drop</td>
+</tr>
+</tbody>
+</table>
+<h2 id="a-bounded-relay-in-go">A bounded relay in Go</h2>
+<div class="codehilite"><pre><span></span><code><span class="c1">// relay copies chunks to the client. A slow client blocks the reader,</span>
+<span class="c1">// which stops reading from the engine. It never grows memory.</span>
+<span class="kd">func</span><span class="w"> </span><span class="nx">relay</span><span class="p">(</span><span class="nx">ctx</span><span class="w"> </span><span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span><span class="w"> </span><span class="nx">src</span><span class="w"> </span><span class="o">&lt;-</span><span class="kt">chan</span><span class="w"> </span><span class="p">[]</span><span class="kt">byte</span><span class="p">,</span><span class="w"> </span><span class="nx">write</span><span class="w"> </span><span class="kd">func</span><span class="p">([]</span><span class="kt">byte</span><span class="p">)</span><span class="w"> </span><span class="kt">error</span><span class="p">,</span>
+<span class="w">    </span><span class="nx">idle</span><span class="w"> </span><span class="nx">time</span><span class="p">.</span><span class="nx">Duration</span><span class="p">)</span><span class="w"> </span><span class="kt">error</span><span class="w"> </span><span class="p">{</span>
+
+<span class="w">    </span><span class="nx">timer</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">time</span><span class="p">.</span><span class="nx">NewTimer</span><span class="p">(</span><span class="nx">idle</span><span class="p">)</span>
+<span class="w">    </span><span class="k">defer</span><span class="w"> </span><span class="nx">timer</span><span class="p">.</span><span class="nx">Stop</span><span class="p">()</span>
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">select</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">case</span><span class="w"> </span><span class="o">&lt;-</span><span class="nx">ctx</span><span class="p">.</span><span class="nx">Done</span><span class="p">():</span>
+<span class="w">            </span><span class="k">return</span><span class="w"> </span><span class="nx">ctx</span><span class="p">.</span><span class="nx">Err</span><span class="p">()</span>
+<span class="w">        </span><span class="k">case</span><span class="w"> </span><span class="o">&lt;-</span><span class="nx">timer</span><span class="p">.</span><span class="nx">C</span><span class="p">:</span>
+<span class="w">            </span><span class="k">return</span><span class="w"> </span><span class="nx">errors</span><span class="p">.</span><span class="nx">New</span><span class="p">(</span><span class="s">"upstream idle"</span><span class="p">)</span>
+<span class="w">        </span><span class="k">case</span><span class="w"> </span><span class="nx">chunk</span><span class="p">,</span><span class="w"> </span><span class="nx">ok</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="o">&lt;-</span><span class="nx">src</span><span class="p">:</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="o">!</span><span class="nx">ok</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="k">return</span><span class="w"> </span><span class="kc">nil</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">write</span><span class="p">(</span><span class="nx">chunk</span><span class="p">);</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">nil</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="k">return</span><span class="w"> </span><span class="nx">err</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">            </span><span class="nx">timer</span><span class="p">.</span><span class="nx">Reset</span><span class="p">(</span><span class="nx">idle</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>This relies on Go 1.23 or later, where <code>Reset</code> cannot leave an old expiry in the channel. The producer that fills <code>src</code> must also select on <code>ctx.Done()</code>. Otherwise, when <code>relay</code> returns early, the producer blocks forever on its next send. That is the most common goroutine leak.</p>
+<p><code>write</code> can block too. Set a write deadline on the connection, since the context alone does not interrupt it.</p>
+<h2 id="cancellation-has-to-reach-the-gpu">Cancellation has to reach the GPU</h2>
+<div class="codehilite"><pre><span></span><code>browser closes → HTTP server cancels ctx → relay returns
+  → upstream request cancelled → engine aborts the sequence → cache blocks freed
+</code></pre></div>
+
+<p>Any broken link in this chain means generation continues for nobody. Test it end to end: disconnect a client, and confirm that the engine's count of running requests falls.</p>
+<h2 id="garbage-collection-in-go">Garbage collection in Go</h2>
+<p>The collector runs mostly alongside your code, so pauses are short. The real cost is CPU: allocation rate drives how often it runs, and goroutines that allocate heavily are made to help.</p>
+<ul>
+<li>Measure with <code>go test -bench . -benchmem</code> and the heap profile.</li>
+<li>Reuse buffers in hot paths. <code>sync.Pool</code> helps for short-lived ones, but never keep a reference after returning it.</li>
+<li>Avoid converting repeatedly between <code>[]byte</code> and <code>string</code>.</li>
+<li><code>GOMEMLIMIT</code> makes the collector work harder near a limit instead of being killed. Set it below the container's limit.</li>
+</ul>
+<h2 id="ownership-in-rust">Ownership in Rust</h2>
+<p>Rust frees memory when its owner goes out of scope, so there is no collector and no pause. The cost moves to design: you must decide who owns what.</p>
+<ul>
+<li><code>&amp;T</code> borrows, <code>Arc&lt;T&gt;</code> shares across tasks, <code>clone()</code> copies. A clone of <code>Arc</code> or <code>Bytes</code> only increments a counter.</li>
+<li>A slice of a <code>Bytes</code> value keeps the whole buffer alive. Copy small pieces that you keep for a long time.</li>
+<li>A bounded <code>tokio::sync::mpsc</code> channel gives back-pressure: <code>send().await</code> waits when it is full.</li>
+</ul>
+<h3 id="dropped-futures">Dropped futures</h3>
+<p>In <code>tokio::select!</code>, the branches that lose are dropped at their current <code>await</code>. If a losing branch had read half a message into a local buffer, those bytes are lost. Check whether a method is documented as <em>cancel safe</em>. If it is not, keep the future alive across loop iterations, or move the work to its own task.</p>
+<h2 id="choosing-limits">Choosing limits</h2>
+<p>Start from time, not from a round number. If a client may lag by half a second and tokens arrive at 60 per second, 30 slots are enough. A larger buffer only delays the moment when you notice the problem.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>Memory grows slowly in a Go <a class="term" href="../lessons/16-reliability.html">gateway</a>, and the heap profile shows many small buffers. What next? Look at the goroutine profile. Thousands blocked on the same channel send point to a missing cancellation path.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="async-streaming.html">Async execution, streaming and cancellation</a>: What the event loop does, how a token stream flows through a service, and why cancellation is the hard part.</li><li><a href="moe-and-disaggregation.html">Distributed inference for large models</a>: How parallel layouts communicate, what MoE changes, and the arithmetic behind separating prefill from decode.</li><li><a href="speculative-decoding.html">Scheduling and speculative decoding</a>: How an engine fills each step, what preemption costs, and why a draft model cannot change the output.</li><li><a href="durable-execution.html">Durable execution and replay</a>: How a workflow survives a crash, why its code must be deterministic, and where duplicates can still occur.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://go.dev/doc/effective_go">Effective Go</a></li><li><a href="https://go.dev/blog/pipelines">Go pipelines and cancellation</a></li><li><a href="https://doc.rust-lang.org/book/">The Rust book</a></li><li><a href="https://tokio.rs/tokio/tutorial">Tokio tutorial</a></li><li><a href="https://grpc.io/docs/what-is-grpc/core-concepts/">gRPC core concepts</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="overload-and-retries.html">← Overload, retries and cascading failure</a><a rel="next" href="turn-taking.html">Turn-taking and voice latency →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

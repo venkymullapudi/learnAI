@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distributed inference for large models · learnAI</title>
+<meta name="description" content="How parallel layouts communicate, what MoE changes, and the arithmetic behind separating prefill from decode.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Distributed inference for large models</h1><p class="lede">How parallel layouts communicate, what MoE changes, and the arithmetic behind separating prefill from decode.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/13-inference.html">Inference engineering</a> and <a href="../lessons/14-gpu.html">GPUs, CUDA and capacity planning</a></p>
+<h2 id="what-each-layout-sends">What each layout sends</h2>
+<table>
+<thead>
+<tr>
+<th>Layout</th>
+<th>Communication</th>
+<th>Consequence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tensor parallel</td>
+<td>All-reduce, typically twice per layer</td>
+<td>Needs NVLink-class latency</td>
+</tr>
+<tr>
+<td>Pipeline parallel</td>
+<td>Activations between stages</td>
+<td>Tolerates slower links, adds latency</td>
+</tr>
+<tr>
+<td>Data parallel (dense)</td>
+<td>None between replicas</td>
+<td>Scales easily</td>
+</tr>
+<tr>
+<td>Expert parallel</td>
+<td>All-to-all in each MoE layer</td>
+<td>Network becomes part of every step</td>
+</tr>
+</tbody>
+</table>
+<p>A dense model with 80 layers under tensor parallelism synchronises about 160 times per generated token. If each takes 10 µs, that is 1.6 ms per token. At 100 µs over a slower network it is 16 ms, which is a large part of a typical latency target.</p>
+<h2 id="how-moe-routing-works">How MoE routing works</h2>
+<p>For each token, a small router scores the experts and picks the top few, such as 8 of 256. Only those run. Their outputs are combined using the router's weights.</p>
+<p>This separates two quantities that are tied together in dense models:</p>
+<ul>
+<li><strong>Memory</strong> follows <em>total</em> parameters.</li>
+<li><strong>Compute per token</strong> follows <em>active</em> parameters.</li>
+</ul>
+<p>So a large MoE model needs many GPUs just to be loaded, and then needs a lot of traffic to keep them busy. At low traffic, the cost per token is poor.</p>
+<h3 id="wide-expert-parallelism">Wide expert parallelism</h3>
+<p>Spread the experts over many GPUs. Each GPU holds fewer experts, but receives tokens for them from <em>every</em> rank, so each expert gets a larger, more efficient batch. The price is an all-to-all exchange, out and back, in each MoE layer.</p>
+<p>Attention is handled differently. With <strong>data-parallel attention</strong>, each rank keeps the full attention weights, its own requests and their caches. This works because attention weights are small in these models, and it avoids synchronising the cache.</p>
+<h3 id="uneven-load">Uneven load</h3>
+<p>Some experts are popular, and which ones depends on the traffic: code and French may use different experts. The step finishes when the busiest GPU does. Engines count tokens per expert, copy the popular ones and move others. Rebalancing moves weights, so it is done occasionally.</p>
+<p>All ranks take part in the exchange, so a rank with no requests must still run empty steps. Route new requests to keep ranks even.</p>
+<h2 id="separating-prefill-and-decode">Separating prefill and decode</h2>
+<p>Mixed on one GPU, long prompts disturb decode. In separate pools, each can be tuned and scaled independently. The cache must then move:</p>
+<div class="codehilite"><pre><span></span><code>cache = 128 KiB per token × 8,192 tokens = 1 GiB
+
+100 Gbit/s network   ≈  86 ms
+400 Gbit/s network   ≈  21 ms
+</code></pre></div>
+
+<p>Models with larger caches need proportionally longer. Sending the cache layer by layer while prefill is still running hides much of this.</p>
+<p><strong>Worth testing</strong> when prompts are long, load is high, and both <a class="term" href="../lessons/10-observability.html">time to first token</a> and time between tokens have strict targets.</p>
+<p><strong>Probably not worth it</strong> when prompts are short, prefix-cache hits are frequent, or you have only a few GPUs. Splitting a small pool causes one side to sit idle while the other queues, and the right ratio shifts with traffic through the day.</p>
+<p>Compare it with <a class="term" href="../deep/speculative-decoding.html">chunked prefill</a> on the <em>same number of GPUs</em>, using <a class="term" href="../lessons/13-inference.html">goodput</a>. Include failures: what happens to a request when the decode node is lost after the transfer?</p>
+<h2 id="placement">Placement</h2>
+<p>Keep communication on the fastest link available: tensor-parallel groups inside one node, expert groups inside one high-speed domain, and prefill and decode pools on the same network fabric. Give the scheduler this topology, or it will place ranks wherever GPUs are free.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>A 70B model fits on 4 GPUs. You have 8. Do you use a tensor-parallel group of 8, or two groups of 4? Usually two groups of 4: more throughput, less synchronisation and one group survives a failure. Choose 8 if single-request speed matters most or the cache does not fit.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="attention-and-kv-cache.html">Attention and the KV cache</a>: Attention worked out by hand, why keys and values can be reused, and what the cache costs.</li><li><a href="gpu-rollouts.html">Rolling out models on Kubernetes</a>: A GPU rollout from pod request to safe rollback, with the timing, probes and failure modes explained.</li><li><a href="overload-and-retries.html">Overload, retries and cascading failure</a>: How a brief slowdown becomes an outage that does not end, and the controls that prevent it.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://docs.vllm.ai/en/latest/">vLLM documentation</a></li><li><a href="https://docs.sglang.io/">SGLang documentation</a></li><li><a href="https://arxiv.org/abs/2309.06180">Paged attention paper</a></li><li><a href="https://arxiv.org/abs/2211.17192">Speculative decoding paper</a></li><li><a href="https://arxiv.org/abs/2401.09670">Disaggregated serving paper</a></li><li><a href="https://docs.nvidia.com/cuda/">CUDA documentation</a></li><li><a href="https://docs.nvidia.com/nsight-systems/">Nsight Systems</a></li><li><a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html">NCCL</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="lora-and-preference-tuning.html">← Inside LoRA and preference tuning</a><a rel="next" href="speculative-decoding.html">Scheduling and speculative decoding →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

@@ -11,14 +11,14 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html" aria-current=page>Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
 <main id="main"><article>
 <h1>Inference engineering</h1><p class="lede">Serving engines, continuous batching, KV cache, quantisation, speculative decoding, parallelism and MoE.</p>
 <p class="meta">5 min read. Core for: <a href="../roles.html#serving">Model-serving platform engineer</a>, <a href="../roles.html#inference">Inference engineering lead</a></p>
 <h2 id="what-a-serving-engine-does">What a serving engine does</h2>
-<p>An engine accepts requests, schedules them onto GPUs, manages KV-cache memory, runs optimised kernels and streams tokens.</p>
+<p>An engine accepts requests, schedules them onto GPUs, manages <a class="term" href="../deep/attention-and-kv-cache.html">KV-cache</a> memory, runs optimised kernels and streams tokens.</p>
 <table>
 <thead>
 <tr>
@@ -96,7 +96,7 @@
 continuous  ticks= 1180  tokens/tick=6.58  mean completion=406
 </pre></div>
 
-<p>With widely varying output lengths, continuous batching does the same work in about a third of the time in this simulation. A long prefill can still stall everyone's decode, so engines use <strong>chunked prefill</strong> to mix pieces of a long prompt with ongoing decode steps.</p>
+<p>With widely varying output lengths, continuous batching does the same work in about a third of the time in this simulation. A long prefill can still stall everyone's decode, so engines use <strong><a class="term" href="../deep/speculative-decoding.html">chunked prefill</a></strong> to mix pieces of a long prompt with ongoing decode steps.</p>
 <h2 id="managing-the-kv-cache">Managing the KV cache</h2>
 <p>Size per token is <code>2 × layers × KV heads × head dimension × bytes</code>. <strong>Paged</strong> allocation stores the cache in small blocks, so memory is not reserved for the maximum length.</p>
 <p><strong>Prefix caching</strong> reuses blocks when prompts begin identically. To benefit:</p>
@@ -136,6 +136,7 @@ continuous  ticks= 1180  tokens/tick=6.58  mean completion=406
 <p>Smaller weights reduce the bytes read for each decode step, which is why quantisation often improves speed as well as capacity. Evaluate on your own tasks: general benchmarks can hide losses in code, arithmetic or less common languages.</p>
 <h2 id="speculative-decoding">Speculative decoding</h2>
 <p>A cheap draft proposes several tokens. The target model checks them in one pass and accepts the matching prefix. With the standard acceptance rule, the output distribution is unchanged. It helps most when text is predictable and load is low. At high load, rejected drafts waste compute that batching would have used.</p>
+<p class="deeper"><strong>In depth:</strong> <a href="../deep/speculative-decoding.html">Scheduling and speculative decoding</a>. How an engine fills each step, what preemption costs, and why a draft model cannot change the output.</p>
 <h2 id="splitting-a-model-across-gpus">Splitting a model across GPUs</h2>
 <table>
 <thead>
@@ -168,7 +169,8 @@ continuous  ticks= 1180  tokens/tick=6.58  mean completion=406
 </tr>
 </tbody>
 </table>
-<p>Use the fewest GPUs that hold the model and enough cache. Then add replicas. Tensor parallelism synchronises every layer, so scaling it across slow links is costly.</p>
+<p>Use the fewest GPUs that hold the model and enough cache. Then add replicas. <a class="term" href="../deep/moe-and-disaggregation.html">Tensor parallelism</a> synchronises every layer, so scaling it across slow links is costly.</p>
+<p class="deeper"><strong>In depth:</strong> <a href="../deep/moe-and-disaggregation.html">Distributed inference for large models</a>. How parallel layouts communicate, what MoE changes, and the arithmetic behind separating prefill from decode.</p>
 <h3 id="large-moe-models">Large MoE models</h3>
 <p>Experts are spread across GPUs, and tokens travel to the experts they need, which makes the network part of the model. A common design combines expert parallelism with <strong>data-parallel attention</strong>: each rank keeps its own requests and KV cache, and only expert work is exchanged. Popular experts create hot spots, so engines can replicate and rebalance them. All ranks step together, so one idle or slow rank holds back the rest.</p>
 <h3 id="disaggregated-prefill-and-decode">Disaggregated prefill and decode</h3>
@@ -188,6 +190,8 @@ continuous  ticks= 1180  tokens/tick=6.58  mean completion=406
 <p>Report TTFT, time between tokens, throughput and <strong>goodput</strong>: the request rate that meets every latency target. Use the real distribution of prompt and output lengths and realistic prefix sharing. Send requests at a fixed <em>arrival rate</em>. A closed loop, which waits for a reply before sending more, hides queueing.</p>
 <h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>Time to first token is high, but time between tokens is fine. What do you try?</summary><p>Split TTFT into queue time and prefill time. For queueing, add replicas or limit admission. For prefill, shorten prompts, improve the prefix-cache hit rate and route by prefix. If long prompts are blocking short ones, enable chunked prefill or separate them.</p></details><details class='qa'><summary>When is quantisation the wrong choice?</summary><p>When evaluation shows a loss on a task that matters, when the hardware lacks fast kernels for the format, or when memory is not the constraint. It should be judged against a target, not applied by default.</p></details><details class='qa'><summary>How do you upgrade a model in production?</summary><p>Treat model, tokenizer, chat template, engine version and flags as one immutable release. Run quality and performance gates, warm the replicas, shadow, then canary with automatic rollback. Keep the old replicas until the new release has survived peak load.</p></details>
 <h2 id="practice">Practice</h2><p>Serve a small model. Plot latency against request rate, and find the point where goodput falls. Then share a long system prompt across requests and repeat.</p>
+<h2 id="deeper">Go deeper</h2><h3>In-depth pages</h3><ul><li><a href="../deep/moe-and-disaggregation.html">Distributed inference for large models</a>: How parallel layouts communicate, what MoE changes, and the arithmetic behind separating prefill from decode.</li><li><a href="../deep/speculative-decoding.html">Scheduling and speculative decoding</a>: How an engine fills each step, what preemption costs, and why a draft model cannot change the output.</li></ul>
+<h3>Related lessons</h3><ul><li><a href="01-llm-foundations.html">How LLMs work</a>: why the two phases differ</li><li><a href="14-gpu.html">GPUs, CUDA and capacity planning</a>: sizing the hardware</li><li><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a>: deploying the engine</li><li><a href="16-reliability.html">Reliability, incidents and cost</a>: SLOs and overload</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://docs.vllm.ai/en/latest/">vLLM documentation</a></li><li><a href="https://docs.sglang.io/">SGLang documentation</a></li><li><a href="https://arxiv.org/abs/2309.06180">Paged attention paper</a></li><li><a href="https://arxiv.org/abs/2211.17192">Speculative decoding paper</a></li><li><a href="https://arxiv.org/abs/2401.09670">Disaggregated serving paper</a></li></ul>
 </article>
 <button type="button" class="done" data-done="13" aria-pressed="false">Mark as done</button>
 <nav class="pager" aria-label="Previous and next"><a rel="prev" href="12-adaptation.html">← Prompting, fine-tuning and distillation</a><a rel="next" href="14-gpu.html">GPUs, CUDA and capacity planning →</a></nav></main></div>

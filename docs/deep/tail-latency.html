@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Percentiles, histograms and tail latency · learnAI</title>
+<meta name="description" content="How percentiles are estimated, why they cannot be averaged, and how small delays multiply across steps.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Percentiles, histograms and tail latency</h1><p class="lede">How percentiles are estimated, why they cannot be averaged, and how small delays multiply across steps.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/10-observability.html">Observability for AI systems</a></p>
+<h2 id="from-buckets-to-a-percentile">From buckets to a percentile</h2>
+<p>Prometheus histograms do not store every value. They count how many fell at or below each limit:</p>
+<div class="codehilite"><pre><span></span><code>at most 0.5 s     800
+at most 1.0 s     940
+at most 2.0 s     990
+all             1,000
+</code></pre></div>
+
+<p>The 95th percentile is the 950th value. It lies between 1.0 s and 2.0 s, which holds 50 values, 10 of them needed:</p>
+<div class="codehilite"><pre><span></span><code>1.0 + (950 − 940) ÷ 50 × 1.0 = 1.2 s
+</code></pre></div>
+
+<p>This assumes that values are spread evenly inside the bucket. The true answer could be anything from 1 to 2 seconds. Put bucket limits near your targets. <strong>Native histograms</strong> choose fine buckets automatically and avoid most of this error.</p>
+<h2 id="why-averaging-percentiles-fails">Why averaging percentiles fails</h2>
+<p>Server A handles 990 fast requests, with a p95 of 0.2 s. Server B handles 10 slow ones, with a p95 of 10 s. The average, 5.1 s, describes nobody. Fewer than 1% of requests are slow, so the real p95 is near 0.2 s. Add the bucket counts first, then compute the percentile.</p>
+<h2 id="tails-multiply">Tails multiply</h2>
+<p>If one call is slow 1% of the time, a request that needs several calls is slow more often:</p>
+<table>
+<thead>
+<tr>
+<th>Calls that must all finish</th>
+<th>Chance that at least one is slow</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>1%</td>
+</tr>
+<tr>
+<td>10</td>
+<td>10%</td>
+</tr>
+<tr>
+<td>50</td>
+<td>39%</td>
+</tr>
+</tbody>
+</table>
+<p>An agent that takes 10 steps meets the p99 of its tools in one run out of ten. That is why p99 of a dependency matters even when your own target is p95.</p>
+<h2 id="reading-a-slow-trace">Reading a slow trace</h2>
+<ol>
+<li>Find the <strong>critical path</strong>: the chain of spans that determines the total. Shortening anything else changes nothing.</li>
+<li>Look for <strong>gaps</strong> between spans. They are uninstrumented time: queueing, serialisation, a blocked event loop.</li>
+<li>Compare with a normal trace of the same type, not with an average.</li>
+<li>Check <strong>repeated</strong> spans. Three attempts may appear as one slow step.</li>
+</ol>
+<p>For generated text, separate the parts:</p>
+<div class="codehilite"><pre><span></span><code>total ≈ queue + prefill + (output tokens − 1) × time per token
+</code></pre></div>
+
+<p>If the total grew but each term is steady, the answers got longer. That is a prompt change, not an infrastructure fault.</p>
+<h2 id="reducing-the-tail">Reducing the tail</h2>
+<ul>
+<li><strong>Do less in sequence.</strong> Run independent calls in parallel.</li>
+<li><strong>Set deadlines</strong> on each step, based on the time that remains.</li>
+<li><strong>Hedge</strong> cheap, read-only calls: send a second request once the first passes its p95, and use whichever returns first. Limit hedges to a few percent of traffic.</li>
+<li><strong>Isolate</strong> long prompts from short ones, so they do not share a queue.</li>
+</ul>
+<h2 id="exemplars">Exemplars</h2>
+<p>An exemplar attaches a trace ID to a bucket. From a spike on a chart you can open a real request that caused it. This connects metrics, which show <em>that</em> something is wrong, to traces, which show <em>why</em>.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>p99 rose but p50 and p95 did not. The change affects under 5% of requests. Which grouping do you try first? Whatever could isolate a small group: tenant, prompt length, replica, tool or region.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="evaluation-statistics.html">Statistics for evaluation</a>: Confidence intervals, sample size, paired tests, correcting a judge's errors and common traps.</li><li><a href="overload-and-retries.html">Overload, retries and cascading failure</a>: How a brief slowdown becomes an outage that does not end, and the controls that prevent it.</li><li><a href="moe-and-disaggregation.html">Distributed inference for large models</a>: How parallel layouts communicate, what MoE changes, and the arithmetic behind separating prefill from decode.</li><li><a href="speculative-decoding.html">Scheduling and speculative decoding</a>: How an engine fills each step, what preemption costs, and why a draft model cannot change the output.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://opentelemetry.io/docs/">OpenTelemetry</a></li><li><a href="https://opentelemetry.io/docs/specs/semconv/gen-ai/">Generative AI conventions</a></li><li><a href="https://prometheus.io/docs/practices/histograms/">Prometheus: histograms</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="evaluation-statistics.html">← Statistics for evaluation</a><a rel="next" href="injection-case-study.html">Prompt injection, step by step →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

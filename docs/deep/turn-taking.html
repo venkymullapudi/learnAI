@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turn-taking and voice latency · learnAI</title>
+<meta name="description" content="How an agent decides that someone has finished, handles interruptions and stays fast over a phone line.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Turn-taking and voice latency</h1><p class="lede">How an agent decides that someone has finished, handles interruptions and stays fast over a phone line.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/18-voice.html">Conversational and voice agents</a></p>
+<h2 id="two-kinds-of-mistake">Two kinds of mistake</h2>
+<p>An agent that waits too little interrupts the caller. One that waits too long feels slow. A single silence threshold trades one for the other:</p>
+<table>
+<thead>
+<tr>
+<th>Threshold</th>
+<th>Cuts people off</th>
+<th>Feels slow</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>250 ms</td>
+<td>Often, at any pause for thought</td>
+<td>Rarely</td>
+</tr>
+<tr>
+<td>600 ms</td>
+<td>Sometimes</td>
+<td>Slightly</td>
+</tr>
+<tr>
+<td>1,000 ms</td>
+<td>Rarely</td>
+<td>Often</td>
+</tr>
+</tbody>
+</table>
+<p>To do better, use more information than silence.</p>
+<h2 id="signals-of-a-finished-turn">Signals of a finished turn</h2>
+<ul>
+<li><strong>Words.</strong> "My number is" is not finished. "Yes, that's right" is.</li>
+<li><strong>Tone.</strong> Falling pitch often marks an ending, though this differs between languages.</li>
+<li><strong>Context.</strong> After asking for a 16-digit number, expect pauses.</li>
+<li><strong>Expected format.</strong> If ten digits are needed and six have arrived, keep listening.</li>
+</ul>
+<p>A practical design uses a short threshold when a model judges the turn complete, and a long one when it does not:</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">silence_needed</span><span class="p">(</span><span class="n">p_complete</span><span class="p">,</span> <span class="n">expecting_digits</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Milliseconds of silence to wait before replying."""</span>
+    <span class="k">if</span> <span class="n">expecting_digits</span><span class="p">:</span>
+        <span class="k">return</span> <span class="mi">1200</span>
+    <span class="k">if</span> <span class="n">p_complete</span> <span class="o">&gt;</span> <span class="mf">0.8</span><span class="p">:</span>
+        <span class="k">return</span> <span class="mi">250</span>
+    <span class="k">return</span> <span class="mi">600</span> <span class="k">if</span> <span class="n">p_complete</span> <span class="o">&gt;</span> <span class="mf">0.4</span> <span class="k">else</span> <span class="mi">1000</span>
+</code></pre></div>
+
+<p>The numbers are starting points. Tune them on recordings from your own callers.</p>
+<h2 id="starting-early">Starting early</h2>
+<p><strong>Speculative start</strong>: begin generating as soon as the turn <em>might</em> be over, and discard the result if the caller continues. This hides much of the model's delay and costs extra tokens. Never let a speculative run call a tool that changes anything.</p>
+<h2 id="an-interruption-step-by-step">An interruption, step by step</h2>
+<div class="codehilite"><pre><span></span><code>0 ms     caller starts speaking over the agent
+60 ms    voice activity detected
+200 ms   long enough to be more than a cough → interrupt
+         stop playback and clear the audio already buffered
+         cancel synthesis and generation
+         cut the history to the words that were played
+later    the caller's sentence is handled as a new turn
+</code></pre></div>
+
+<p>Clearing the buffer matters on telephone lines. Audio already sent to the provider keeps playing unless you tell it to stop.</p>
+<p>Cutting the history requires knowing what was <em>heard</em>. Use word timings from the synthesiser together with the playback position. Without them, the agent may assume that the caller heard a condition they never did.</p>
+<p><strong>Backchannels</strong> such as "mm-hm" and "right" are not interruptions. Require a minimum duration, or classify the words before stopping.</p>
+<h2 id="where-the-time-goes">Where the time goes</h2>
+<p>Add up the <em>slow</em> cases, not the averages. If each of five stages has a p95 of 300 ms, the total p95 is less than 1.5 s, because they are rarely all slow together, but well above the sum of the medians. Measure the whole path from the caller's last sound to the first sound they hear.</p>
+<p>The largest savings, usually in this order: better endpointing, a shorter prompt or cached prefix, starting synthesis at the first clause, services in one region, and connections that are kept open.</p>
+<h2 id="tools-and-silence">Tools and silence</h2>
+<p>A two-second lookup is acceptable if the caller knows about it. Say something specific and brief first. For longer work, give progress or offer to call back. Do not fill every gap: a phrase that repeats on each turn quickly annoys.</p>
+<h2 id="numbers-and-names">Numbers and names</h2>
+<p>Speech recognition is weakest where support needs it most. Read back critical values in groups, accept keypad input, and check formats and checksums in code. Provide the recogniser with expected words, such as product names, where it allows that. Never act on a low-confidence account number.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>Callers with a stammer or a second language are cut off more often. What do you do? Measure false endpoints by group, extend the wait when a caller has already been cut off once, and offer keypad or human help early. An average target would hide this problem.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="agent-context.html">Agent state and context engineering</a>: What fills an agent's context, how errors compound over steps, and how to keep long tasks on course.</li><li><a href="retrieval-quality.html">Diagnosing retrieval quality</a>: One failing question followed through every stage, with fusion worked by hand and ways to fix chunking and ranking.</li><li><a href="evaluation-statistics.html">Statistics for evaluation</a>: Confidence intervals, sample size, paired tests, correcting a judge's errors and common traps.</li><li><a href="overload-and-retries.html">Overload, retries and cascading failure</a>: How a brief slowdown becomes an outage that does not end, and the controls that prevent it.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://webrtc.org/getting-started/overview">Getting started with WebRTC</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="back-pressure.html">← Back-pressure and memory in Go and Rust</a><a rel="next" href="policy-as-code.html">Policy as code for AI systems →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>

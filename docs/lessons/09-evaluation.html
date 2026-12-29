@@ -11,7 +11,7 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html">How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html" aria-current=page>Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
 <main id="main"><article>
@@ -39,7 +39,7 @@
 <h2 id="using-an-llm-as-a-judge">Using an LLM as a judge</h2>
 <p>A judge is a model too, so measure it. Ask a narrow question with a clear rubric and pass/fail labels. Have people label a sample, then compare.</p>
 <ul>
-<li>Report agreement corrected for chance, such as Cohen's kappa. Raw agreement looks high when most cases pass.</li>
+<li>Report agreement corrected for chance, such as Cohen's <a class="term" href="../deep/evaluation-statistics.html">kappa</a>. Raw agreement looks high when most cases pass.</li>
 <li>Check precision and recall on <em>failures</em>, which are what you need it to catch.</li>
 <li>In pairwise comparisons, swap the order to cancel position bias. Watch for a preference for longer answers and for the judge's own model family.</li>
 <li>Pin the judge's version. Changing the judge means recalibrating.</li>
@@ -102,11 +102,12 @@ unsafe gain  diff 95% CI [+0.045, +0.135]  BLOCK: safety cases must all pass
 
 <p>The "noisy tie" has the same average score as the baseline. It is still blocked, because the interval includes a loss of more than three points. The answer is more cases or repeated runs, not a lower standard. Safety cases are never averaged away by quality gains.</p>
 <p>In CI, run a small fast set on every change and the full set before release. Cache unchanged results, and fail on a comparison with the baseline rather than an arbitrary score.</p>
+<p class="deeper"><strong>In depth:</strong> <a href="../deep/evaluation-statistics.html">Statistics for evaluation</a>. Confidence intervals, sample size, paired tests, correcting a judge's errors and common traps.</p>
 <h2 id="online-evaluation">Online evaluation</h2>
 <p>Offline sets cannot predict everything. In production:</p>
 <ul>
 <li><strong>Shadow</strong> a new version on real traffic without showing its output.</li>
-<li><strong>Canary</strong> it to a small share, with automatic rollback limits.</li>
+<li><strong><a class="term" href="../lessons/15-kubernetes.html">Canary</a></strong> it to a small share, with automatic rollback limits.</li>
 <li><strong>A/B test</strong> when you need to prove an effect on users. Choose the primary metric, guardrail metrics and sample size <em>before</em> starting. Randomise by user, not by message.</li>
 <li><strong>Sample traces</strong> for judging and human review.</li>
 <li><strong>Read feedback carefully.</strong> Thumbs-down is sparse and biased. Repeated questions, edits, abandonment and escalations are often stronger signals.</li>
@@ -114,6 +115,8 @@ unsafe gain  diff 95% CI [+0.045, +0.135]  BLOCK: safety cases must all pass
 <p>Beware of metrics that can be met by failing. A support agent can raise its containment rate by making it hard to reach a person. Pair it with repeat contacts and satisfaction.</p>
 <h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>Your offline score improved but users are less happy. What happened?</summary><p>The set may not match real traffic, the metric may reward the wrong thing, or latency may have worsened. Compare the distribution of production requests with the set, read traces from unhappy users, and check whether the judge agrees with them. Then update the set.</p></details><details class='qa'><summary>How do you test a non-deterministic system in CI?</summary><p>Separate the layers. Unit test deterministic code with a fake model. Run contract tests on tool schemas. Run a behaviour set several times and gate on the pass rate with an interval. Require every critical safety case to pass on every run.</p></details><details class='qa'><summary>How many cases do you need?</summary><p>It depends on the smallest change you must detect. With 100 cases and an 80% pass rate, the 95% margin on a single score is about ±8 points. Paired comparison on the same cases narrows the difference considerably.</p></details>
 <h2 id="practice">Practice</h2><p>Label 40 outputs yourself, then have a judge label them. Compute kappa, read every disagreement, and fix the rubric.</p>
+<h2 id="deeper">Go deeper</h2><h3>In-depth pages</h3><ul><li><a href="../deep/evaluation-statistics.html">Statistics for evaluation</a>: Confidence intervals, sample size, paired tests, correcting a judge's errors and common traps.</li></ul>
+<h3>Related lessons</h3><ul><li><a href="06-rag.html">Retrieval-augmented generation</a>: retrieval metrics</li><li><a href="10-observability.html">Observability for AI systems</a>: signals from production</li><li><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a>: gates in the release pipeline</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://arxiv.org/abs/2306.05685">Judging LLMs with LLMs (paper)</a></li></ul>
 </article>
 <button type="button" class="done" data-done="09" aria-pressed="false">Mark as done</button>
 <nav class="pager" aria-label="Previous and next"><a rel="prev" href="08-mcp.html">← Model Context Protocol</a><a rel="next" href="10-observability.html">Observability for AI systems →</a></nav></main></div>

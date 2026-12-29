@@ -11,7 +11,7 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
 
 <div class="with-side"><details class="side"><summary>All lessons</summary><nav aria-label="Lessons"><p>Foundations</p><ul><li data-id="01"><a href="01-llm-foundations.html" aria-current=page>How LLMs work</a></li><li data-id="02"><a href="02-python-services.html">Python services, APIs and SDKs</a></li><li data-id="03"><a href="03-distributed-systems.html">Distributed systems and durable workflows</a></li><li data-id="04"><a href="04-data-stores.html">SQL, NoSQL and data modelling</a></li></ul><p>Retrieval</p><ul><li data-id="05"><a href="05-elasticsearch.html">Elasticsearch and vector search</a></li><li data-id="06"><a href="06-rag.html">Retrieval-augmented generation</a></li></ul><p>Agents</p><ul><li data-id="07"><a href="07-agents.html">Agents and orchestration</a></li><li data-id="08"><a href="08-mcp.html">Model Context Protocol</a></li></ul><p>Quality</p><ul><li data-id="09"><a href="09-evaluation.html">Evaluating AI systems</a></li><li data-id="10"><a href="10-observability.html">Observability for AI systems</a></li><li data-id="11"><a href="11-security.html">Security and guardrails</a></li><li data-id="12"><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a></li></ul><p>Serving</p><ul><li data-id="13"><a href="13-inference.html">Inference engineering</a></li><li data-id="14"><a href="14-gpu.html">GPUs, CUDA and capacity planning</a></li><li data-id="15"><a href="15-kubernetes.html">Kubernetes, GPUs and delivery</a></li><li data-id="16"><a href="16-reliability.html">Reliability, incidents and cost</a></li><li data-id="17"><a href="17-go-rust.html">Go and Rust for AI infrastructure</a></li></ul><p>Applied systems</p><ul><li data-id="18"><a href="18-voice.html">Conversational and voice agents</a></li><li data-id="19"><a href="19-governance.html">AI governance and lifecycle control</a></li><li data-id="20"><a href="20-enterprise-automation.html">Enterprise automation and AIOps</a></li><li data-id="21"><a href="21-leadership.html">Technical leadership</a></li></ul></nav></details>
 <main id="main"><article>
@@ -64,6 +64,7 @@
 </tr>
 </tbody>
 </table>
+<p class="deeper"><strong>In depth:</strong> <a href="../deep/attention-and-kv-cache.html">Attention and the KV cache</a>. Attention worked out by hand, why keys and values can be reused, and what the cache costs.</p>
 <h2 id="prefill-and-decode">Prefill and decode</h2>
 <p>Inference has two phases with opposite hardware profiles. Most serving decisions follow from this table.</p>
 <table>
@@ -87,19 +88,19 @@
 </tr>
 <tr>
 <td>User sees</td>
-<td>Time to first token (TTFT)</td>
+<td><a class="term" href="../lessons/10-observability.html">Time to first token</a> (TTFT)</td>
 <td>Time between tokens (TPOT or ITL)</td>
 </tr>
 <tr>
 <td>Helped by</td>
-<td>Prefix caching, shorter prompts</td>
-<td>Batching, quantisation, speculative decoding</td>
+<td><a class="term" href="../deep/attention-and-kv-cache.html">Prefix caching</a>, shorter prompts</td>
+<td>Batching, <a class="term" href="../lessons/13-inference.html">quantisation</a>, <a class="term" href="../deep/speculative-decoding.html">speculative decoding</a></td>
 </tr>
 </tbody>
 </table>
 <p>The <strong>KV cache</strong> stores keys and values so decode does not recompute them. It turns a compute problem into a memory problem: it grows with every token of every active request.</p>
 <h2 id="dense-and-mixture-of-experts-models">Dense and mixture-of-experts models</h2>
-<p>A dense model uses all its weights for every token. A mixture-of-experts (MoE) model routes each token to a few experts in each layer. It needs memory for all the experts but compute for only the active ones. That makes it cheap per token at high load, and awkward to place across GPUs.</p>
+<p>A dense model uses all its weights for every token. A <a class="term" href="../deep/moe-and-disaggregation.html">mixture-of-experts</a> (MoE) model routes each token to a few experts in each layer. It needs memory for all the experts but compute for only the active ones. That makes it cheap per token at high load, and awkward to place across GPUs.</p>
 <h2 id="sampling">Sampling</h2>
 <ul>
 <li><strong>Temperature</strong> divides the logits. Lower values concentrate probability on the likeliest tokens.</li>
@@ -108,9 +109,11 @@
 </ul>
 <p>Temperature 0 does not guarantee identical output. Batch composition changes the order of floating-point operations, and MoE routing or a different kernel can tip a near-tie. Design for bounded variation: validate outputs, record inputs and versions, and keep decisions that must be exact in ordinary code.</p>
 <h2 id="embeddings-and-rerankers">Embeddings and rerankers</h2>
-<p>An <strong>embedding model</strong> (bi-encoder) maps text to one vector, so similar meanings land close together. Documents are embedded once and searched quickly. A <strong>reranker</strong> (cross-encoder) reads the query and a document together. It is more accurate and far slower, so it only sees a short list.</p>
+<p>An <strong>embedding model</strong> (bi-encoder) maps text to one vector, so similar meanings land close together. Documents are embedded once and searched quickly. A <strong><a class="term" href="../lessons/06-rag.html">reranker</a></strong> (<a class="term" href="../deep/retrieval-quality.html">cross-encoder</a>) reads the query and a document together. It is more accurate and far slower, so it only sees a short list.</p>
 <h2 id="questions">Interview questions</h2><p>Answer aloud before you open each one.</p><details class='qa'><summary>Why does output usually cost more than input per token?</summary><p>Input tokens are processed in parallel during prefill, which uses the GPU's compute efficiently. Output tokens are produced one step at a time, and each step must read the weights and KV cache from memory. The hardware does less useful work per second.</p></details><details class='qa'><summary>A long prompt makes the first token slow, but later tokens arrive at normal speed. Why?</summary><p>Prefill time grows with prompt length and sets TTFT. After that, each decode step handles one new token. A longer cache adds some work per step, but far less than the prefill did.</p></details><details class='qa'><summary>Does a larger context window remove the need for retrieval?</summary><p>No. Long contexts cost more, respond more slowly, and models can miss details buried in them. Retrieval also provides access control, freshness and citations.</p></details>
 <h2 id="practice">Practice</h2><p>Take a prompt you use often. Count its tokens in English, in code and in one other language. Work out how the cost changes at one million requests a day.</p>
+<h2 id="deeper">Go deeper</h2><h3>In-depth pages</h3><ul><li><a href="../deep/attention-and-kv-cache.html">Attention and the KV cache</a>: Attention worked out by hand, why keys and values can be reused, and what the cache costs.</li></ul>
+<h3>Related lessons</h3><ul><li><a href="13-inference.html">Inference engineering</a>: how engines exploit prefill and decode</li><li><a href="06-rag.html">Retrieval-augmented generation</a>: where embeddings and rerankers are used</li><li><a href="12-adaptation.html">Prompting, fine-tuning and distillation</a>: changing a model's behaviour</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a></li><li><a href="https://arxiv.org/abs/2305.13245">Grouped-query attention</a></li></ul>
 </article>
 <button type="button" class="done" data-done="01" aria-pressed="false">Mark as done</button>
 <nav class="pager" aria-label="Previous and next"><span></span><a rel="next" href="02-python-services.html">Python services, APIs and SDKs →</a></nav></main></div>

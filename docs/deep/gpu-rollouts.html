@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rolling out models on Kubernetes · learnAI</title>
+<meta name="description" content="A GPU rollout from pod request to safe rollback, with the timing, probes and failure modes explained.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6470'/><path d='M4 3v10h8' stroke='white' stroke-width='2.4' fill='none'/></svg>">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="../index.html">learnAI</a><nav aria-label="Main"><a href="../index.html">Lessons</a><a href="../roles.html">Roles</a><a href="../deep.html">In depth</a><a href="../projects.html">Projects</a><a href="../questions.html">Questions</a><a href="../calculator.html">GPU calculator</a></nav></header>
+
+<main id="main"><article><p class="crumb"><a href="../deep.html">In depth</a></p>
+<h1>Rolling out models on Kubernetes</h1><p class="lede">A GPU rollout from pod request to safe rollback, with the timing, probes and failure modes explained.</p>
+<p class="meta">3 min read. Read first: <a href="../lessons/15-kubernetes.html">Kubernetes, GPUs and delivery</a></p>
+<h2 id="what-happens-when-you-deploy">What happens when you deploy</h2>
+<div class="codehilite"><pre><span></span><code>new pod created
+  → scheduler looks for a node with a free GPU        may wait for a node
+  → image pulled                                      often 10 GB or more
+  → weights loaded: storage → host → GPU              often the longest part
+  → engine starts, compiles or warms up
+  → readiness passes, traffic arrives
+  → old pod drains and stops
+</code></pre></div>
+
+<p>Loading 140 GB of weights at 1 GB/s takes 140 seconds. At 5 GB/s from local disk it takes 28. Measure this for your storage, since it determines how quickly you can scale, recover and roll back.</p>
+<h2 id="the-surge-problem">The surge problem</h2>
+<table>
+<thead>
+<tr>
+<th>Settings</th>
+<th>GPUs needed</th>
+<th>Capacity during rollout</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>maxSurge: 1, maxUnavailable: 0</code></td>
+<td>One replica extra</td>
+<td>Full</td>
+</tr>
+<tr>
+<td><code>maxSurge: 0, maxUnavailable: 1</code></td>
+<td>None extra</td>
+<td>One replica fewer</td>
+</tr>
+</tbody>
+</table>
+<p>The first is safer but stalls if no GPU is free. The second always proceeds, but it needs spare serving capacity. In a full cluster, choose the second <em>deliberately</em> and roll out at a quiet time.</p>
+<h2 id="three-probes-three-questions">Three probes, three questions</h2>
+<table>
+<thead>
+<tr>
+<th>Probe</th>
+<th>Question</th>
+<th>If it fails</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Startup</td>
+<td>Has it finished loading?</td>
+<td>Restarted after the time limit</td>
+</tr>
+<tr>
+<td>Readiness</td>
+<td>Can it take traffic now?</td>
+<td>Removed from the service, not restarted</td>
+</tr>
+<tr>
+<td>Liveness</td>
+<td>Is it permanently stuck?</td>
+<td>Restarted</td>
+</tr>
+</tbody>
+</table>
+<p>Be careful with liveness. If it depends on a slow generation, a busy server is killed, its load moves to the others, and they are killed too. Check only that the process responds. A server that answers <code>/health</code> before the model can generate is a common cause of errors just after a rollout, so send one real, short request as a warm-up.</p>
+<h2 id="draining">Draining</h2>
+<p>When a pod is deleted, two things happen at the same time: it receives a stop signal, and it is removed from the service's endpoints. Some requests still arrive for a moment.</p>
+<ol>
+<li>Wait a few seconds in a <code>preStop</code> hook.</li>
+<li>Stop accepting requests.</li>
+<li>Finish active streams.</li>
+<li>Exit before <code>terminationGracePeriodSeconds</code>, or be killed.</li>
+</ol>
+<p>Set the grace period from the length of your longest normal generation.</p>
+<h2 id="a-canary-that-can-decide">A canary that can decide</h2>
+<p>Before the rollout, write down:</p>
+<ul>
+<li><strong>Metrics</strong>: error rate, p95 <a class="term" href="../lessons/10-observability.html">time to first token</a>, time between tokens, safety flags, a sampled quality score</li>
+<li><strong>Comparison</strong>: the <a class="term" href="../lessons/15-kubernetes.html">canary</a> against the <em>current version over the same period</em>, not against last week</li>
+<li><strong>Minimum traffic</strong>: 5% of a small service may be too few requests to show anything</li>
+<li><strong>Rule</strong>: promote, hold or roll back, without a meeting</li>
+</ul>
+<p>A new replica starts with an empty prefix cache, so it is slower at first. Compare it with a freshly started replica of the old version, or allow it to warm up.</p>
+<h2 id="rollback">Rollback</h2>
+<p>Restoring the old version means loading it again. Keep the old replicas running until the new release has survived a peak, or keep its weights on local disk. Anything that changed with the model must return as well: prompt, chat template, tool schemas and stored conversations in the new format. Group them as one release.</p>
+<h2 id="drivers-and-nodes">Drivers and nodes</h2>
+<p>Updating a GPU driver usually means draining the node. Update one node, run a known workload, compare the results and speed, then continue in small groups. Keep the combination of driver, CUDA, engine and model as a tested set. Most "random" failures after an upgrade are an untested combination.</p>
+<h2 id="check-yourself">Check yourself</h2>
+<p>After a rollout, errors rise for exactly one minute, then stop. What are the likely causes? Requests sent to pods that were stopping, or to pods that reported ready too early. Check draining first, then readiness.</p>
+<h2 id="more">Keep going</h2><h3>Related in-depth pages</h3><ul><li><a href="moe-and-disaggregation.html">Distributed inference for large models</a>: How parallel layouts communicate, what MoE changes, and the arithmetic behind separating prefill from decode.</li><li><a href="speculative-decoding.html">Scheduling and speculative decoding</a>: How an engine fills each step, what preemption costs, and why a draft model cannot change the output.</li><li><a href="evaluation-statistics.html">Statistics for evaluation</a>: Confidence intervals, sample size, paired tests, correcting a judge's errors and common traps.</li><li><a href="overload-and-retries.html">Overload, retries and cascading failure</a>: How a brief slowdown becomes an outage that does not end, and the controls that prevent it.</li></ul><h3>Official documentation and papers</h3><ul><li><a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/index.html">NVIDIA GPU Operator</a></li><li><a href="https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/">Kubernetes: dynamic resource allocation</a></li><li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Kubernetes: Deployments</a></li><li><a href="https://argo-cd.readthedocs.io/en/stable/">Argo CD</a></li><li><a href="https://developer.hashicorp.com/terraform/docs">Terraform</a></li></ul>
+</article><nav class="pager" aria-label="Previous and next"><a rel="prev" href="queueing-and-capacity.html">← Queueing and capacity</a><a rel="next" href="overload-and-retries.html">Overload, retries and cascading failure →</a></nav></main>
+<footer>Fast-moving details were checked in December 2026. Confirm versions in the official documentation. <a href="https://github.com/venkymullapudi/learnAI">Source on GitHub</a></footer>
+</body>
+</html>
